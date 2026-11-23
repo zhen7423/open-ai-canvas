@@ -5,6 +5,28 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 部署 v1.8.7.1 后未发版批次（2026-11-23，LAN 栈，含 web 预取适配器自修与推送）
+
+- 本节核销下方「合并上游 v1.8.7.1 之后未发版的一批（2026-11-22，3 提交，末号 `77cea9cb`）」的待验项。那一节里"线上栈本轮完全未动"与"待他裁决"两条记的是当时的状态，本节的现值以这里为准（历史位保留不改写）。
+- **先补上游那条断裂，才能部署**：`8c4bf370` 是本分支对 `web/build/resilient-preload.ts` 的自修，不是上游内容。改法与理由见该提交信息；要点是四段字面串换成容忍空白与可选注解的正则，且**校验与替换共用同一条模式**——这样"替换静默失配"这条路被堵死，fail-fast 语义与上游一致，将来 Vite 再改打印形态仍然会构建失败而不是悄悄少功能。
+- 这条自修的验证分三层，缺一层都不算数：① **transform 层**——把真实构建 capture 下来的 helper 原文喂给适配器直调，`entryApplied`／`seenCheckApplied`／`cssLoadApplied`／`cssErrorApplied` 四条全 true、`importLineAdded` true、正文长度 +351、括号与圆括号收支都是 0、`new vm.Script(...)` 语法通过；② **反向锁**——同一份原文里断言 `literalWouldMiss=true`，证明上游原来的字面串确实命中不了，补丁是必要而非美化；③ **产物层**——重建镜像后 `/opt/canvas-release/assets/preload-helper-BKWx-Wb5.js` 含"页面样式加载失败"，而这条串在 `web/src` 里零命中（只可能来自注入），所以它出现在产物里＝替换真的进了包。
+- 三条判据（承下方那节合并记录）：`VERSION` 未动、上游 `CHANGELOG` 无新段、`migrations.go` 两条链零新增号。**这批后端二进制逐字节没变**（`docker cp` 出新旧两份 md5 同为 `594cbe024dae425ba328c85e1c80443b`、都 94,813,112 B）——因为 #1103 只改镜像内的插件包与一行测试断言。所以本批后端不能拿二进制当判据，实锤落在**镜像内 `/app/plugin-packages/*/manifest.json` 的版本分布**上：部署前从还在跑的容器里数得 `2.0.0×71／2.0.1×13／1.0.0×19／1.0.1×4／1.1.0×3／2.0.4×1`，按上游 20 只包的升版表先算出预期（59／25／14／8／2／…），新镜像与部署后的运行容器都逐项等于预期。**这是一条比"独有串"更强的口径：先由变更表推分布、再实测吻合。**
+- 门禁（补丁只碰 `web/build/`，Go 侧零涉及，后端结论直接沿用）：后端 build/vet 0、44 包 ok ＋ `internal/app` 3 条既有上游红；前端走**正式烘焙态模板**（镜像 `0498a78c30d4`，镜像内 `build/resilient-preload.ts` md5 与工作树逐字节相同）`tsc --noEmit` 0、全量 **3652 pass／14 fail／0 error**（538 文件，277.81s），与基线 `e900e543` **3650／14／0** 的失败名单**双向差集 0／0**；上游那条 `真实 Vite helper 的预热失败…` 用例在容错正则下仍然通过（向后兼容成立）。此前叠加源码跑的 3652/14 与正式态完全一致，说明叠加法在这批没有引入偏差。
+- 部署窗口（UTC，顺序按手册"构建 → 镜像实锤 → 数 `activeWorkerTasks` → 停库 → 备份 → 预演 → 真卷迁移 → `up -d` → 核对"）：web 构建 01:13:37～01:14:06（`2d2a38e584d0`）、backend 01:14:13～01:15:13（`803cbd9f18a6`，960MB），两条构建日志真错误命中 0（`errors-*.js` 这类产物名已排除）；镜像实锤与 before 对照全部排在停库前 → 01:15:55 读 `activeWorkerTasks=0`、`draining=false` 才发停止 → 01:15:56 `Exited (0)`（web 不动）→ 停库后 `-wal`/`-shm` 计数 0、主库 2,700,832,768 B → 卷内第 **9** 份备份 `pre-merge-77cea9cb-20261123T011603Z`（**原有 8 份一份没删**）→ 新备份宿主副本预演 up 01:17:11（1 秒）／verify 01:17:12～14，各 `EXIT=0`、读数 `9001/9001` ＋ `yingce 4/4` → **真卷** up 01:17:29～30（1 秒）／verify → `up -d` 01:17:31～01:17:40。**后端中断约 1 分 44 秒**。
+- 零迁移号的三重空转实证：预演副本迁移**前后五个区块逐项零差异**（`diff_count(label excluded)=0`）；真卷上线后带 `-wal`（152,472 B）＋`-shm`（32,768 B）三件的读数与停库前那份备份同样**五个区块零差异**；主线账本 **109 行不变**、`9001` 仍 `2026-10-12 01:14:32.864590311`、扩展链 4 行不变。
+- 上线核对：`schema` 整对象 `9001/9001` ＋ `yingce 4/4`、checks 三项全 true、两容器 `Up (healthy)`、`activeWorkerTasks=0`；启动 3 分钟 `ERROR|FATAL|panic|invalid Pi tool|status=5` 命中 **0**、web 日志 404／500／error 命中 0、日志总行数仅 8；`build.version` 仍 v1.8.7.1（本批 `VERSION` 没动，版本串无判别力＝坑 26/35 的既有口径）。
+- 前端下发：`GET /` 200 **10,545 B**（上一批 7,513 B），入口换成 `index-BxTzr41V.js`（原 `index-CwCzntYe.js`）；`index-BxTzr41V.js`／`preload-helper-BKWx-Wb5.js`／`admin-shell-BGtqXLf4.js` 三只**容器内 md5 与 1888 回读逐字节相同**；镜像内 assets 1709 只；`index.html` 内"加载较慢""仍在继续""启动资源加载失败"各命中 1；本分支的"出站内镜"仍在 `admin-shell-BGtqXLf4.js`、`provider-egress-settings-page-Dv4IXd-q.js`、`app-changelog-dialog-vUciTJdd.js` 三只产物里。
+- 路由探针（按方法，坑 47）：`admin/settings/provider-egress`／`admin/official-assets`／`creation-conversations`／`agent/skills/usage`／`admin/settings/wechat`／`site-traffic/today` 各 **401**，`DELETE /api/admin/users/abc/agent-history` **401**（同路径 `GET` **404**＝方法不匹配，符合预期），`oidc_start` 403／`oidc_callback` 400／`auth/wechat/start` 403；`/api/auth/settings` 仍 `wechatEnabled:false`、`oidcEnabled:false`。**本批没有新后端路由**，所以探针项沿用上一批。
+- 业务现值（读库带 `-wal` 三件，与停库前逐项相等）：tasks 3731、resources 640、assets 567、billing_orders 3246（settled 2782／uncertain 154／refunded 304／running 6）、ledger 6357、available 11099946924458、reserved 48920000、provider_egress_objects 36、canvas_projects 8、canvas 写操作历史 26、receipts 1789 且 `MIN`/`MAX` 均未变＝本轮没有触发 7 天保留删除、email_logs 0、site_traffic_events 148、在飞任务 `[]`。
+- **一条与部署无关的正向变化要如实标注成因未知**：下方合并记录里那条 409 画布写重放（部署前实测 64 条/5 分钟、同一 `mutation_id` 30 分钟内重放 529 次）在部署后头 3 分钟命中 **0** 条。我没有关掉他的标签页，也没有改任何重放策略，所以**不能把这条记成本轮的成效**——最可能是那几个旧标签页被关掉了或他自己刷新了。往后每轮仍按"数这一项"执行，但对照基线要现测、不能引用旧值。
+- 本轮新增两条操作级教训（已回写运行手册）：① **同时跑两条 `docker build` 会把 BuildKit 卡死**——两条都停在 vite 打印产物清单那一刻，VM 负载掉到 0.07/16 核、日志 30 分钟不动，而同一条命令在容器里 13.66 秒就能建完；杀客户端没用（`TaskStop` 只杀宿主侧，坑 45 同族），单条重跑立刻 exit 0。所以构建必须严格一条一条来，连"给门禁镜像和运行镜像各起一条"也不行。② **§4 的"部署侧 churn" grep 要加 `plugin-packages/`**——`backend/Dockerfile:13/30/84` 把它烧进运行镜像，本批就是"grep 报零命中、实际全批改的是镜像内数据"。
+- 待验项：
+  - [x] web 构建断裂的处置：我把四条走法摆出来并推荐"本轮不部署"，他复令「合并最新代码 部署推送」后改按"本分支自修适配器"解除（`8c4bf370`），随即完整部署。仍建议把这条反馈上游——它的守卫应该校重新打印后的正文，或改在 `renderChunk` 上校；`verify-before-push`／CI 缺一条 `vite build` 是这条断裂能进主干的直接原因。
+  - [ ] #1101 存储设置「服务器访问地址」回填与保存的浏览器验收（已上线，我没有登录态）。
+  - [ ] #1102 慢网首载与后台预取隔离的真实浏览器验收：冷缓存下 JS/CSS 传输超 12 秒仍在加载、超 20 秒提示仍在加载；创作页留未发送提示词时预取失败不丢内容；静态文件 404／短暂 503／断网恢复能在对应区域重试。**这次是自修后的适配器，更要验**——上游原版从未构建成功过。
+  - [ ] #1103 生效后需在渠道模型的「基本信息」里为受影响协议选定版本并保存（上游新增的升级注意原话）；受影响的是本批升版的 20 只官方请求插件。
+  - [ ] 遗留未做：六项浏览器验收；#1000 原生编码 × 本分支压缩副本组合回归；OIDC 真实提供方（LAN 透传已补、值仍空、回调需 https）；微信登录／Turnstile／MCP 授权真实服务；沧元 v8.2 真实出图与 403 回退、MJ2 按次计费；`backend:pi-runtime` 门禁依赖未装未跑；官方预演台那 3 条上游自带测试红要不要反馈；409 重放的客户端策略是否收紧。
+
 ## 合并上游 v1.8.7.1 之后未发版的一批（2026-11-22，3 提交，末号 `77cea9cb`）
 
 - 开工取证：工作区干净、无 `MERGE_HEAD`、`main` = `origin/main` = `e900e543` 本地 vs fork 0/0。线上已是上一批（11-21 那轮 3 提交）的版本：容器 created `2026-11-21T10:54Z`、后端二进制 **94,813,112 B**（与手册收尾登记的 94,800,824 不同，说明 11-21 那轮确实换了后端镜像）。**一条偏差记一笔**：11-21 那轮换了后端二进制却没新增卷内备份，卷里 `pre-*` 仍 **8 份**、最新一份还是 `pre-merge-5ca284ce-20261120T145130Z`；本轮未部署，所以份数不变。
