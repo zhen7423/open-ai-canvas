@@ -17,6 +17,7 @@ import (
 	"yingce/backend/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 )
@@ -166,7 +167,24 @@ func migrateTable[T any](name string) tableMigration {
 				return 0, err
 			}
 			if copyRows && len(sourceRows) > 0 {
-				if err := target.CreateInBatches(&sourceRows, 100).Error; err != nil {
+				// 目标库由 database.MigrateSchema 建表，部分表（如 mcp_server_templates、
+				// id_sequences 的 reconcile 行）会在建表阶段写入默认行。普通 INSERT 会撞主键。
+				// 统一按主键 upsert：已存在的默认行用源数据覆盖，不存在才插入，
+				// 使复制对“建表阶段预置默认行”幂等，并保持与源逐字段一致。
+				columns, pkColumns, err := upsertColumns[T](target)
+				if err != nil {
+					return 0, err
+				}
+				// 纯主键关联表（如 creation_conversation_resources 全部列都是主键）没有
+				// 可更新列，DO UPDATE SET 会生成空赋值导致 SQL 非法/列名歧义；此时用
+				// DO NOTHING，冲突行即同一主键行，跳过即可，末尾仍逐字段核对。
+				onConflict := clause.OnConflict{Columns: pkColumns}
+				if len(columns) > 0 {
+					onConflict.DoUpdates = clause.AssignmentColumns(columns)
+				} else {
+					onConflict.DoNothing = true
+				}
+				if err := target.Clauses(onConflict).CreateInBatches(&sourceRows, 100).Error; err != nil {
 					return 0, err
 				}
 			}
@@ -181,6 +199,35 @@ func migrateTable[T any](name string) tableMigration {
 			return len(sourceRows), nil
 		},
 	}
+}
+
+// upsertColumns 返回按主键 upsert 时用于更新的非主键列名，以及主键列。
+// 主键列不参与 SET（避免覆盖自身），其余真正落库的列全部用源值覆盖。
+func upsertColumns[T any](db *gorm.DB) ([]string, []clause.Column, error) {
+	statement := &gorm.Statement{DB: db}
+	if err := statement.Parse(new(T)); err != nil {
+		return nil, nil, err
+	}
+	if statement.Schema == nil {
+		return nil, nil, fmt.Errorf("缺少 GORM schema")
+	}
+	primary := make(map[string]struct{}, len(statement.Schema.PrimaryFields))
+	pkColumns := make([]clause.Column, 0, len(statement.Schema.PrimaryFields))
+	for _, field := range statement.Schema.PrimaryFields {
+		primary[field.DBName] = struct{}{}
+		pkColumns = append(pkColumns, clause.Column{Name: field.DBName})
+	}
+	columns := make([]string, 0, len(statement.Schema.Fields))
+	for _, field := range statement.Schema.Fields {
+		if field.DBName == "" || field.DBName == "-" {
+			continue
+		}
+		if _, ok := primary[field.DBName]; ok {
+			continue
+		}
+		columns = append(columns, field.DBName)
+	}
+	return columns, pkColumns, nil
 }
 
 // validateExplicitStringLengths catches values that SQLite accepts but

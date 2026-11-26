@@ -4,6 +4,7 @@
   "defaultOpen": true,
   "pages": [
     "local-development",
+    "deployment-lan",
     "canvas-agent-appearance",
     "agent-mcp",
     "http-api",
