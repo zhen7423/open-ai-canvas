@@ -1,7 +1,39 @@
 # CHANGELOG
 ## Unreleased
 
+## v1.9.0
+
+短剧制作台把分集取材、分镜审稿、段视频生成和成片剪辑接到了一起。从 `v1.8.7.2` 升级后，可以先试做一段，再推进全剧，也可以把现有成片直接放入浏览器时间线继续剪辑。
+
+### 短剧制作与成片
+
+- 新建作品可采用平台推荐设置，也可保存、分享和导入个人制作方案。制作台按场景和模型支持的时长分段，统一费用预估，支持分阶段推进、暂停、撤出队列和按失败类型重试。
+- 分集可单独选取原文、切换模型、重写分镜或段视频提示词。重写失败可沿用原稿。审稿会按原文顺序、出现次数和角色核对对白，并指出密集短镜或旁白集中的位置。导演预设支持绑定上镜、尾帧接戏和单段试跑。
+- 浏览器多轨剪辑支持裁切、连续拆分、等分、触屏换序、运镜关键帧、画中画、字幕、黑底字卡和音频混音。正片出点随段视频版本保存，尾帧续接、本机剪辑和剪映导出都读取同一剪点。
+- 剪辑可在本机导出 MP4 并显示编码进度，上传后保存为该集的新成片版本。还可导出剪映草稿、Timeline Studio 工程，或按剧集打包媒体与提示词。
+
+### 画布、素材与助手
+
+- 画布可从即梦公开分享链接导入节点、分组、连线和生成参数，并把可访问的媒体转存到自己的素材库。创作页可直接引用上次生成的图片继续修改。改进了大画布保存、小数秒时长、媒体引用中的节点名称、绘图初始化、视频结果恢复和音色重试。
+- 小影可将短剧保存为制作台草稿，在精修画布按剧情段读取工作法并试跑。修复事件流重连漏发、归档回放中断和 Pi 提前退出误报。跨端删除历史对话时保留本地草稿。MCP 市场新增四个创作服务模板，连接和授权由用户配置。
+- 短剧可在全库只读搜索技能，按模型上下文窗口选读版本化内容，大文件可按段导入。技能广场可预览样图、查看来源，管理员可从 GitHub 子目录同步精选技能并保留旧版。电商工作台按商品图任务提供七项可更新的技能，覆盖主图、卖点图和详情页等用途。
+- 灵感图库支持离线安装、独立更新和版本回退，列表封面接近视口才加载。素材图片按需生成缩略图，公开签名媒体支持边缘缓存与 HEAD 请求。龙影水墨主题覆盖创作区、画布和助手入口，图片预览支持 Esc 关闭并将焦点还给原控件，浅色主题下音量和进度滑条更易辨认。
+
+### 模型、后台与计费
+
+- 管理员可在线编辑声明式请求协议，用示例离线校验并发布版本，渠道模型可绑定指定发行版。目录区分官方与中转协议，新增 LLMTR Chat、闹闹 API 和订单回执适配，扩展漫创 Seedance 型号、手填规格、参考媒体与轮询间隔。视频请求按数量和总时长核对参考音视频，静态图片省略未测得的时长。
+- 不同渠道的模型可放进同一展示分组并调整组内顺序。价格档分页编辑时可定位其他页的校验错误。请求日志记录调用时的协议版本和作品尺寸，任务列表与网格直接显示脱敏失败原因。用户、账务、反馈、素材及审核记录统一了筛选、列表和详情操作。
+- 兑换码批次可限制每个账号兑换一次，也可发放图片或视频专享积分。修复按秒计费时音频时长取值不全，以及 SQLite 下恢复视频任务时并发结算的写锁冲突。视频结果恢复后同步回画布与创作记录，上游 SSE 按完整事件分发。
+
+### 自部署升级
+
+- 数据库从 Schema 110 升到 119，涉及兑换与积分池、短剧分集和制作方案、请求协议快照、视频剪点及 MCP 模板。SQLite 迁往 PostgreSQL 时会复制并核对 Agent 冷历史归档。升级前成组备份数据库与后端数据目录，执行 `migrate-schema up` 和 `migrate-schema verify`，并同步更新 Web、Backend 和 yingce-agent。回滚时恢复同一时间点的备份。
+- 小影工具合同更新至 `cloud-agent-tools/v14`，系统策略更新至 v24。升级前请先处理执行中或待审批的运行。另修复旧版登录恢复、视频插件升级冲突和无效插件包识别。Host Updater 在前置恢复失败时会停止启动旧服务，支付插件发布时直接校验归档制品。
+
 - 本仓库分支补充：合并上游未发版的一批（共 58 个提交，其中非合并提交 52 个，上游末号 `4c787d3e`；上游 `VERSION` 未动，仍为 v1.8.7.2；上游 `CHANGELOG.md` 无新段）。上游侧相对 merge-base `a8fca0fa` 改动 2488 个文件（新增 412／修改 495／删除 1577／重命名 4，+79428／-231331），删除集中在 `backend/builtin/<技能目录>/…`，系上游把内置技能重组进 `backend/builtin/curated/packages/…`。上游主线迁移新增 **版本 112～119**（112 `drama_cast_category`、113 `drama_episode_rewrite_review`、114 `api_log_protocol_snapshot`、115 `drama_episode_novel_dialogue_mode`、116 `drama_episode_source_windows`、117 `drama_settings_presets`、118 `drama_video_edit_points`、119 `creative_mcp_market_templates`）；本分支常量仍取 `providerEgressMigrationVersion`（9001），并把 9001 保留段连同注释接在 119 之后，保证 9001 仍是迁移列表最后一项。冲突 4 处按「保留本分支语义＋接收上游增量」处理：`backend/internal/database/migrations.go` 两块（块1 取本分支 9001 常量；块2 上游 112～119 在前、9001 插回末项）、`docs/content/docs/backend/backend-database.mdx`（保留 9001 账本并改写 106～119 顺序说明）、`docs/content/docs/progress/pending-test.mdx` 顶部块（本分支与上游两侧都留＋接缝空行）、`web/build/resilient-preload.ts`（取本分支 Vite 8 守卫；上游 main 版本在 Vite 8 下会 throw）。**本批同时纳入本仓库未提交特性**：棱镜 Seedance 视频协议插件——`plugin-packages/prism-seedance/`（manifest/README/docs）与 `plugin-packages/prism-seedance.yingce-plugin`、`backend/internal/protocol/video_references.go` 新增 `reference-media` 布局、`backend/internal/app/video_model_presets.json` 新增 8 条 `prism-seedance` 预设、`backend/internal/protocol/prism_seedance_video_test.go`；已先单独提交 `c309c744` 再并入本合并。**Windows 检出 CRLF 修复（部署关键）**：`git config core.autocrlf=true` 会把检出写成 CRLF，而 `backend/internal/ecommerceskills/catalog.json` 的 9 个 sha256、`backend/builtin/影策短剧制作工作流/references/artifact-schemas.md` 与 `backend/internal/prompts/previs-manual/*.md` 均按 LF 计算/解析，CRLF 会导致运行期 panic「电商技能许可校验失败」及 4 个后端测试假红；故在 `.gitattributes` 增加 `backend/internal/ecommerceskills/** text eol=lf`、`backend/builtin/** text=auto eol=lf`、`backend/internal/prompts/** text=auto eol=lf` 并 renormalize 工作树。验证：`gofmt -l` 对 LF 副本 0 文件；后端 `go build ./...`、`go vet ./internal/...` 退出码 0，`go test -count=1 -timeout 30m ./internal/...` 全包 ok（`internal/app` 899.288s 全绿）；前端 `tsc --noEmit`＋`eslint` 0，`docker compose build web` 成功（vite 34.96s），全量 `bun test` 3778 pass／22 fail（均为容器缺 git/docker 的环境红与 3 条超时，4 条跨树用例在全树复跑 36 pass／0 fail）；`bun scripts/verify-before-push.mjs` 依赖本机 bun 与 git/docker，无法在容器内完整复刻，由 CI 兜底。
+- 本仓库分支补充：合并上游 v1.9.0（16 提交，上游末号 `a2ecc6a0`；`VERSION` v1.8.7.2 → v1.9.0、`CHANGELOG.md` 新增 `## v1.9.0` 段；本批 `backend/internal/database/migrations.go` **零改动**——上游 v1.9.0 发布说明的 Schema 110→119 中 112～119 已在上一批并入，本分支常量仍取 `providerEgressMigrationVersion`（9001）且 9001 仍是列表末项）。上游本批改 **147 只文件（61 新增／86 修改／0 删除／0 重命名，8182 增／479 删）**。内容：短剧制作台串联分集取材/分镜审稿/段视频/成片剪辑与浏览器多轨剪辑与导出；画布即梦分享链接导入并转存素材、创作页图片续改；技能广场预览与 GitHub 精选同步、灵感图库离线安装与封面按需加载；龙影水墨主题完善、图片预览 Esc 关闭；LLMTR Chat 声明式协议插件与协议在线编辑发布，跨渠道模型展示分组与组内排序；请求日志协议快照、任务失败原因脱敏与去重、SSE 完整事件分发；兑换码限制与积分池；SQLite→PostgreSQL 冷历史归档复制核对；小影工具合同 v14、系统策略 v24。**冲突面仅 1 处**：`CHANGELOG.md`（本分支 Unreleased 账本 vs 上游新 `## v1.9.0` 段；保留上游发版段，并把本分支两条账本并入该段末）；其余 `backend/internal/app/provider.go`、`provider_test.go`、`provider_text_agent_stream.go`、`backend/internal/service/aliases_types.go`、`docs/content/docs/backend/backend-database.mdx`、`docs/content/docs/backend/code-map.mdx`、`docs/content/docs/progress/pending-test.mdx` 均自动合并。门禁：`gofmt -l` 对 LF 副本 0 文件；后端 `go build ./...`、`go vet ./internal/...` 退出码 0，`go test -count=1 -timeout 30m ./internal/...` **全包 ok**（`internal/app` 1158.656s 全绿，`internal/handler` 504.998s）；前端 `tsc --noEmit` 0、`eslint` 0、`bun run build`（vite）15.60s 成功，全量 `bun test` **3792 pass／22 fail／1 error**（572 文件，676.21s；22 条全为容器缺 git/docker 的环境红与 3 条超时，1 error 为子集挂载缺 `backend/internal/tools/seed/tools.json`，均非合并回归）；`bun scripts/verify-before-push.mjs` 依赖本机 bun/git/docker，由 CI 兜底。
+
+[查看 v1.8.7.2 至 v1.9.0 的完整差异](https://github.com/ddcat-ai/open-ai-canvas/compare/v1.8.7.2...v1.9.0)
 
 ## v1.8.7.2
 - Agent 与存储：新增平台 Agent 热历史池、终态 gzip 冷归档和会话删除/整理接口，回填升级前的历史账本；数据库 Schema 从 109 升至 110。
