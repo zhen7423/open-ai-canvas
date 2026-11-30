@@ -2,6 +2,13 @@ plugin-packages/*.sh text eol=lf
 # 内置技能包的脚本树有完整性基线哈希（backend/internal/skills/skills_yingshi_builtin_test.go），
 # 按 LF 计算；不锁行尾时 Windows 的 core.autocrlf 会检出成 CRLF，让该测试在本地必假红。
 backend/builtin/**/*.py text eol=lf
+# 内置技能包整体随 go:embed 进后端，Markdown 契约与 JSON 示例会被代码按 LF 正则解析
+# （如 backend/internal/app/cloud_agent_storyboard_skill_contract_test.go 要求 "\n## 分镜行\n```json\n"）；
+# Windows 的 core.autocrlf 检出 CRLF 会让解析找不到示例。text=auto 只归一文本、对二进制自动跳过。
+backend/builtin/** text=auto eol=lf
+# 提示词与 previs 说明书（previs-manual/*.md）随 go:embed 进后端，测试与运行期按 LF 解析标题/代码块；
+# Windows core.autocrlf 检出 CRLF 会让解析漏读示例与小节。锁定 LF。
+backend/internal/prompts/** text=auto eol=lf
 # 前端有若干"读源码再断言字面量"的契约测试（web/test/agent-panel-layout.test.ts 等），
 # 断言里带换行加缩进；Windows 的 core.autocrlf 把检出变成 CRLF 后这些断言必假红。
 # 与内置技能包同一手法：锁 LF，让源码树在两种平台上都是 LF。
@@ -10,3 +17,7 @@ web/test/** text eol=lf
 # Agent 工具 schema 的 golden 测试用 bytes.Equal 逐字节比对产物；
 # Windows 检出成 CRLF 时必假红（2026-10-22 合并 v1.6.9 后实测，LF 副本全 PASS）。
 backend/internal/app/testdata/agent_tools/*.json text eol=lf
+# 电商技能离线快照（backend/internal/ecommerceskills/catalog.json 记录每个 packages/*/SKILL.md
+# 与 licenses/*.txt 的 sha256）按 LF 计算，运行期 loadManagedCatalog 用 methodDigest 校验；
+# Windows 的 core.autocrlf 把检出变成 CRLF 时会在首次加载时 panic「电商技能许可校验失败」。
+backend/internal/ecommerceskills/** text eol=lf
