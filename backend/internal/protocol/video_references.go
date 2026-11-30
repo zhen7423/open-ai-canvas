@@ -54,6 +54,7 @@ var videoReferenceReaders = map[string]videoReferenceReader{
 	"multipart-references":        multipartReferences,
 	"media-tokens":                explicitTokenReferences,
 	"indexed-images":              indexedReferences,
+	"reference-media":             referenceMediaReferences,
 }
 
 func (rule VideoReferenceContract) valid() bool {
@@ -319,6 +320,40 @@ func indexedReferences(body map[string]any, _ []RequestFilePart) (videoWirePromp
 			return wire, fmt.Errorf("视频工作流的参考图片槽位 %s 缺失或无效", field)
 		}
 		wire.slots[index].value = value
+	}
+	return wire, nil
+}
+
+// referenceMediaReferences reads a seed-4k style reference_media array, which
+// mixes images, videos and audios in one ordered list; only image entries take
+// reference numbers, so videos and audios are skipped. Order is preserved so
+// token indices match the order the upstream receives the images in.
+func referenceMediaReferences(body map[string]any, _ []RequestFilePart) (videoWirePrompt, error) {
+	wire := videoWirePrompt{body: body, key: "prompt"}
+	if body["reference_media"] == nil {
+		return wire, nil
+	}
+	items, ok := body["reference_media"].([]any)
+	if !ok {
+		return wire, errors.New("视频协议的 reference_media 不是参考素材数组")
+	}
+	for _, raw := range items {
+		switch item := raw.(type) {
+		case string:
+			wire.slots = append(wire.slots, videoImageSlot{value: item})
+		case map[string]any:
+			kind, _ := item["type"].(string)
+			if kind != "" && kind != "image" {
+				continue
+			}
+			value, _ := item["url"].(string)
+			if value == "" {
+				value, _ = item["image_url"].(string)
+			}
+			wire.slots = append(wire.slots, videoImageSlot{value: value})
+		default:
+			return wire, errors.New("视频协议的 reference_media 条目格式无法识别")
+		}
 	}
 	return wire, nil
 }

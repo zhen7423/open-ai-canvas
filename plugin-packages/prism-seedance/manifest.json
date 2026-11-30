@@ -1,0 +1,444 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "prism-seedance",
+  "name": "棱镜 Seedance 视频",
+  "version": "1.0.1",
+  "author": "棱镜 / 影策",
+  "description": "棱镜（api.seed-4k.com）Seedance 系列视频生成任务协议，创建任务后轮询取结果。",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "prism-seedance",
+        "label": "棱镜 Seedance 视频",
+        "capabilities": [
+          "video"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.seed-4k.com",
+        "requiresPublicMediaUrls": true,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "videoReferences": {
+          "layout": "reference-media",
+          "token": "参考图{n}",
+          "dramaTailFrame": "reference-image"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "公开模型 ID，例如 seedance2.5、seedance2.5flash、seedance2.0 等。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "视频提示词。"
+          },
+          {
+            "name": "duration",
+            "type": "integer",
+            "required": false,
+            "mapping": "duration_seconds",
+            "description": "输出时长（秒）；不传时使用上游该模型的默认时长。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "aspect_ratio",
+            "description": "画幅比例：16:9、9:16、1:1、4:3、3:4 或 21:9。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "resolution",
+            "description": "输出分辨率：480p、720p、1080p 或 4k，按模型支持范围填写。"
+          },
+          {
+            "name": "fps",
+            "type": "string",
+            "required": false,
+            "mapping": "fps",
+            "description": "帧率，可填 24fps、60fps 或数字；仅 Agent 线路且 720p/1080p 支持高帧率。"
+          },
+          {
+            "name": "referenceType",
+            "type": "string",
+            "required": false,
+            "mapping": "reference_type",
+            "description": "参考类型，默认 omni（全能参考）；仅 seedance2.0mini 支持 first_last。"
+          },
+          {
+            "name": "line",
+            "type": "string",
+            "required": false,
+            "mapping": "line",
+            "description": "线路，agent_plan 或 standard；默认 agent_plan，仅 seedance2.0、seedance2.0mini、seedance2.5 可选 standard。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "reference_media[image]",
+            "description": "参考图片；按 order 组装为 reference_media 的 image 项。"
+          },
+          {
+            "name": "videos",
+            "type": "media[]",
+            "required": false,
+            "mapping": "reference_media[video]",
+            "description": "参考视频；组装为 reference_media 的 video 项。"
+          },
+          {
+            "name": "audios",
+            "type": "media[]",
+            "required": false,
+            "mapping": "reference_media[audio]",
+            "description": "参考音频；组装为 reference_media 的 audio 项。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "棱镜专属扩展字段，可覆盖 line、reference_type、fps，或通过 body/extra_body 追加请求字段。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/videos",
+          "contentType": "application/json",
+          "headers": {
+            "X-Trace-Id": {
+              "$ref": "request.extra.idempotencyKey"
+            }
+          },
+          "body": {
+            "$merge": [
+              {
+                "model": {
+                  "$ref": "request.model"
+                },
+                "line": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.providerOptions.prism-seedance.line"
+                    },
+                    "agent_plan"
+                  ]
+                },
+                "prompt": {
+                  "$ref": "request.prompt"
+                },
+                "reference_type": {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.providerOptions.prism-seedance.referenceType"
+                    },
+                    "omni"
+                  ]
+                },
+                "duration_seconds": {
+                  "$if": {
+                    "condition": {
+                      "$gt": [
+                        {
+                          "$ref": "request.duration"
+                        },
+                        0
+                      ]
+                    },
+                    "then": {
+                      "$toInt": {
+                        "$ref": "request.duration"
+                      }
+                    },
+                    "else": null
+                  }
+                },
+                "aspect_ratio": {
+                  "$omitEmpty": {
+                    "$ref": "request.aspectRatio"
+                  }
+                },
+                "resolution": {
+                  "$omitEmpty": {
+                    "$ref": "request.resolution"
+                  }
+                },
+                "fps": {
+                  "$omitEmpty": {
+                    "$ref": "request.providerOptions.prism-seedance.fps"
+                  }
+                },
+                "reference_media": {
+                  "$omitEmpty": {
+                    "$concatArrays": [
+                      {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.images"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "type": "image",
+                            "url": {
+                              "$ref": "media.value"
+                            },
+                            "order": {
+                              "$add": [
+                                {
+                                  "$ref": "mediaIndex"
+                                },
+                                1
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.videos"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "type": "video",
+                            "url": {
+                              "$ref": "media.value"
+                            },
+                            "order": {
+                              "$add": [
+                                {
+                                  "$ref": "mediaIndex"
+                                },
+                                {
+                                  "$len": {
+                                    "$ref": "request.images"
+                                  }
+                                },
+                                1
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "$map": {
+                          "from": {
+                            "$sortByOrder": {
+                              "$ref": "request.audios"
+                            }
+                          },
+                          "as": "media",
+                          "in": {
+                            "type": "audio",
+                            "url": {
+                              "$ref": "media.value"
+                            },
+                            "order": {
+                              "$add": [
+                                {
+                                  "$ref": "mediaIndex"
+                                },
+                                {
+                                  "$len": {
+                                    "$ref": "request.images"
+                                  }
+                                },
+                                {
+                                  "$len": {
+                                    "$ref": "request.videos"
+                                  }
+                                },
+                                1
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "$coalesce": [
+                  {
+                    "$ref": "request.providerOptions.prism-seedance.body"
+                  },
+                  {
+                    "$ref": "request.providerOptions.prism-seedance.extra_body"
+                  },
+                  {}
+                ]
+              }
+            ]
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}",
+          "contentType": "application/json"
+        },
+        "cancel": {
+          "method": "POST",
+          "path": "/v1/videos/{{taskId}}/cancel",
+          "contentType": "application/json"
+        },
+        "result": {
+          "method": "GET",
+          "path": "/v1/videos/{{taskId}}/content",
+          "headers": {
+            "Accept": "video/mp4"
+          }
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "response.task_id"
+              },
+              {
+                "$ref": "response.taskId"
+              },
+              {
+                "$ref": "response.data.id"
+              },
+              {
+                "$ref": "response.data.task_id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$coalesce": [
+              {
+                "$ref": "response.status"
+              },
+              {
+                "$ref": "response.state"
+              },
+              {
+                "$ref": "response.task_status"
+              },
+              {
+                "$ref": "response.data.status"
+              },
+              "pending"
+            ]
+          },
+          "message": {
+            "$coalesce": [
+              {
+                "$ref": "response.error.message"
+              },
+              {
+                "$ref": "response.error"
+              },
+              {
+                "$ref": "response.message"
+              },
+              {
+                "$ref": "response.msg"
+              },
+              {
+                "$ref": "response.fail_reason"
+              },
+              {
+                "$ref": "response.detail"
+              }
+            ]
+          },
+          "videos": {
+            "$coalesce": [
+              {
+                "$ref": "response.video_url"
+              },
+              {
+                "$ref": "response.content.video_url"
+              },
+              {
+                "$ref": "response.metadata.url"
+              },
+              {
+                "$ref": "response.videoUrl"
+              },
+              {
+                "$ref": "response.result_url"
+              },
+              {
+                "$ref": "response.url"
+              },
+              {
+                "$ref": "response.output.url"
+              },
+              {
+                "$ref": "response.output.video_url"
+              },
+              {
+                "$ref": "response.result.video_url"
+              },
+              {
+                "$ref": "response.data.video_url"
+              },
+              {
+                "$ref": "response.data.url"
+              }
+            ]
+          },
+          "errorPaths": [
+            "error.code",
+            "error.message",
+            "detail"
+          ],
+          "messagePaths": [
+            "error.message",
+            "error",
+            "message",
+            "msg",
+            "fail_reason",
+            "detail"
+          ],
+          "resultEphemeral": true
+        }
+      }
+    ]
+  },
+  "documentation": "# 棱镜 Seedance 视频\n\n该独立视频协议插件对接棱镜（`https://api.seed-4k.com`）的 Seedance 系列视频生成任务 API，创建任务后轮询取结果。\n\n在渠道配置中选择「棱镜 Seedance 视频」，填写棱镜 API Key（`sk-...`）。创建使用 `POST /v1/videos`，查询使用 `GET /v1/videos/{id}`，成品下载使用 `GET /v1/videos/{id}/content`，取消使用 `POST /v1/videos/{id}/cancel`。\n\n支持模型：`seedance2.0`、`seedance2.0mini`、`seedance2.0fast`、`seedance2.5`、`seedance2.5flash`、`seedance2.5-buff`、`seedance2.5-deff`、`seedance2.5-fuli`。\n\n接口细节见 [docs/interface.md](docs/interface.md)。\n\n---\n\n<!-- 本文件由人工维护；构建时会自动在末尾追加「Manifest 完整接口定义」契约块，请勿手写该块。 -->\n# 棱镜 Seedance 视频 接口\n\n## 协议身份\n\n- 插件 ID / Provider ID：`prism-seedance`\n- 默认 Base URL：`https://api.seed-4k.com`\n- 鉴权：`Authorization: Bearer <apiKey>`\n- 创建：`POST /v1/videos`\n- 查询：`GET /v1/videos/{id}`\n- 下载：`GET /v1/videos/{id}/content`\n- 取消：`POST /v1/videos/{id}/cancel`\n- 排队：`GET /api/queue/status/{trace_id}`（创建请求尚未返回完整 JSON 时可查询名次）\n\n渠道配置只需填写 `apiKey`（API Key，`sk-` 开头）。每次创建都会自动带上唯一的 `X-Trace-Id`，由宿主按任务生成，不需要手动填写。\n\n## 创建请求\n\n插件以 JSON 发送以下字段，`model` 与 `prompt` 必填：\n\n| 参数 | 上游字段 | 说明 |\n| --- | --- | --- |\n| `model` | `model` | 公开模型 ID，例如 `seedance2.5`、`seedance2.5flash`、`seedance2.5-buff`、`seedance2.0`、`seedance2.0mini`、`seedance2.0fast`、`seedance2.5-deff`、`seedance2.5-fuli`。 |\n| `prompt` | `prompt` | 视频提示词。 |\n| `duration` | `duration_seconds` | 输出时长（秒）。不传时使用上游该模型的默认时长。 |\n| `aspectRatio` | `aspect_ratio` | 画幅比例：`16:9`、`9:16`、`1:1`、`4:3`、`3:4`、`21:9`。 |\n| `resolution` | `resolution` | 输出分辨率：`480p`、`720p`、`1080p`、`4k`，按模型支持范围填写。 |\n| `fps` | `fps` | 帧率，可填 `24fps`、`60fps` 或数字；不传即 24fps。 |\n| `referenceType` | `reference_type` | 参考类型，默认 `omni`（全能参考）；仅 `seedance2.0mini` 支持 `first_last`。 |\n| `line` | `line` | 线路，`agent_plan` 或 `standard`；默认 `agent_plan`。 |\n| `providerOptions` | 扩展 | 专属扩展字段，见下文。 |\n\n`duration` 大于 0 时以整数 `duration_seconds` 发送，为 0 或未设置时省略该字段，交由上游按模型默认值处理。`aspectRatio`、`resolution`、`fps` 为空时字段整体省略，避免向上游发送空串。\n\n## 参考素材（images / videos / audios）\n\n`images`、`videos`、`audios` 分别映射到 `reference_media` 数组中的 `image`、`video`、`audio` 项，每项结构为 `{ \"type\": \"image|video|audio\", \"url\": <公网 URL 或 data URL>, \"order\": <从 1 开始的序号> }`。\n\n序号按图片、视频、音频的顺序全局连续编号；纯文字生成时 `reference_media` 整体省略。参考素材通过公网 URL 或 data URL 发送，请优先使用可被上游访问的 HTTPS 地址。\n\n各模型参考素材上限（图片 / 视频 / 音频，总素材数）：\n\n- `seedance2.5`、`seedance2.5-buff`、`seedance2.5-deff`、`seedance2.5-fuli`：30 / 10 / 10，合计 50\n- `seedance2.5flash`：10 / 5 / 5，合计 20\n- `seedance2.0`：9 / 3 / 3（Standard 合计 15）\n- `seedance2.0mini`、`seedance2.0fast`：Agent 合计 12\n\n## 线路（line）与档位\n\n`line` 默认 `agent_plan`；`seedance2.0`、`seedance2.0mini`、`seedance2.5` 也可选择 `standard`。`seedance2.0fast`、`seedance2.5flash`、`seedance2.5-buff`、`seedance2.5-deff`、`seedance2.5-fuli` 仅支持 Agent 线路。\n\n- 时长：`seedance2.0` / `seedance2.0mini` / `seedance2.0fast` 为 4–15 秒（默认 4）；`seedance2.5`、`seedance2.5flash`、`seedance2.5-buff`、`seedance2.5-deff` 为 4–30 秒（默认 20）；`seedance2.5-fuli` 为 4–30 秒（默认 5）。\n- 分辨率：`seedance2.5-buff` 只支持 480p / 720p / 1080p（不含 4k）；`seedance2.5-deff` 支持 720p / 1080p / 4k；`seedance2.5-fuli` 仅 720p。\n- 帧率：720p / 1080p 在 Agent 线路可选 24 / 48 / 60 / 120 / 240fps；480p 与 4k 仅 24fps；Standard 线路仅 24fps。\n\n## 扩展（providerOptions）\n\n- `providerOptions` 下可覆盖 `line`、`referenceType`、`fps`，也可通过 `body` 或 `extra_body` 追加原始请求字段；扩展对象与标准字段合并，扩展对象中的同名字段优先。\n\n## 轮询、下载与取消\n\n创建响应中的 `id` 是后续查询使用的任务 ID；创建只有在响应无 error 且包含 `id` 时才算成功，读取完整响应体后再解析。创建等待容量时可查询 `GET /api/queue/status/{trace_id}` 取得名次，`queue_position=1` 表示第一位，不要重复提交。创建成功后建议每 15–30 秒查询一次 `GET /v1/videos/{id}`，直到状态为 `completed`；高帧率与长时长任务应放宽总超时到约 60 分钟。完成后可携带同一 API Key 请求 `GET /v1/videos/{id}/content` 下载 `video/mp4` 成品；任务未完成时可调用 `POST /v1/videos/{id}/cancel` 取消。\n\n## 响应\n\n插件把上游状态映射为平台统一状态：`queued` 视为排队，`running` / `processing` 视为处理中，`succeeded` / `completed` 视为成功，`failed` / `expired` 视为失败，`cancelled` 视为取消。成功时优先从查询响应的 `video_url`、`content.video_url`、`output.url` 等字段读取成品地址，其次走 `/content` 二进制下载。错误信息从 `error.code`、`error.message`、`detail` 等字段读取；未完成前请勿重复提交。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"prism-seedance\",\n  \"name\": \"棱镜 Seedance 视频\",\n  \"version\": \"1.0.1\",\n  \"author\": \"棱镜 / 影策\",\n  \"description\": \"棱镜（api.seed-4k.com）Seedance 系列视频生成任务协议，创建任务后轮询取结果。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"prism-seedance\",\n        \"label\": \"棱镜 Seedance 视频\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.seed-4k.com\",\n        \"requiresPublicMediaUrls\": true,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"videoReferences\": {\n          \"layout\": \"reference-media\",\n          \"token\": \"参考图{n}\",\n          \"dramaTailFrame\": \"reference-image\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"公开模型 ID，例如 seedance2.5、seedance2.5flash、seedance2.0 等。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"duration_seconds\",\n            \"description\": \"输出时长（秒）；不传时使用上游该模型的默认时长。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"aspect_ratio\",\n            \"description\": \"画幅比例：16:9、9:16、1:1、4:3、3:4 或 21:9。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"resolution\",\n            \"description\": \"输出分辨率：480p、720p、1080p 或 4k，按模型支持范围填写。\"\n          },\n          {\n            \"name\": \"fps\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"fps\",\n            \"description\": \"帧率，可填 24fps、60fps 或数字；仅 Agent 线路且 720p/1080p 支持高帧率。\"\n          },\n          {\n            \"name\": \"referenceType\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"reference_type\",\n            \"description\": \"参考类型，默认 omni（全能参考）；仅 seedance2.0mini 支持 first_last。\"\n          },\n          {\n            \"name\": \"line\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"line\",\n            \"description\": \"线路，agent_plan 或 standard；默认 agent_plan，仅 seedance2.0、seedance2.0mini、seedance2.5 可选 standard。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference_media[image]\",\n            \"description\": \"参考图片；按 order 组装为 reference_media 的 image 项。\"\n          },\n          {\n            \"name\": \"videos\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference_media[video]\",\n            \"description\": \"参考视频；组装为 reference_media 的 video 项。\"\n          },\n          {\n            \"name\": \"audios\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"reference_media[audio]\",\n            \"description\": \"参考音频；组装为 reference_media 的 audio 项。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"棱镜专属扩展字段，可覆盖 line、reference_type、fps，或通过 body/extra_body 追加请求字段。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos\",\n          \"contentType\": \"application/json\",\n          \"headers\": {\n            \"X-Trace-Id\": {\n              \"$ref\": \"request.extra.idempotencyKey\"\n            }\n          },\n          \"body\": {\n            \"$merge\": [\n              {\n                \"model\": {\n                  \"$ref\": \"request.model\"\n                },\n                \"line\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.providerOptions.prism-seedance.line\"\n                    },\n                    \"agent_plan\"\n                  ]\n                },\n                \"prompt\": {\n                  \"$ref\": \"request.prompt\"\n                },\n                \"reference_type\": {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.providerOptions.prism-seedance.referenceType\"\n                    },\n                    \"omni\"\n                  ]\n                },\n                \"duration_seconds\": {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$gt\": [\n                        {\n                          \"$ref\": \"request.duration\"\n                        },\n                        0\n                      ]\n                    },\n                    \"then\": {\n                      \"$toInt\": {\n                        \"$ref\": \"request.duration\"\n                      }\n                    },\n                    \"else\": null\n                  }\n                },\n                \"aspect_ratio\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.aspectRatio\"\n                  }\n                },\n                \"resolution\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.resolution\"\n                  }\n                },\n                \"fps\": {\n                  \"$omitEmpty\": {\n                    \"$ref\": \"request.providerOptions.prism-seedance.fps\"\n                  }\n                },\n                \"reference_media\": {\n                  \"$omitEmpty\": {\n                    \"$concatArrays\": [\n                      {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.images\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"type\": \"image\",\n                            \"url\": {\n                              \"$ref\": \"media.value\"\n                            },\n                            \"order\": {\n                              \"$add\": [\n                                {\n                                  \"$ref\": \"mediaIndex\"\n                                },\n                                1\n                              ]\n                            }\n                          }\n                        }\n                      },\n                      {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.videos\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"type\": \"video\",\n                            \"url\": {\n                              \"$ref\": \"media.value\"\n                            },\n                            \"order\": {\n                              \"$add\": [\n                                {\n                                  \"$ref\": \"mediaIndex\"\n                                },\n                                {\n                                  \"$len\": {\n                                    \"$ref\": \"request.images\"\n                                  }\n                                },\n                                1\n                              ]\n                            }\n                          }\n                        }\n                      },\n                      {\n                        \"$map\": {\n                          \"from\": {\n                            \"$sortByOrder\": {\n                              \"$ref\": \"request.audios\"\n                            }\n                          },\n                          \"as\": \"media\",\n                          \"in\": {\n                            \"type\": \"audio\",\n                            \"url\": {\n                              \"$ref\": \"media.value\"\n                            },\n                            \"order\": {\n                              \"$add\": [\n                                {\n                                  \"$ref\": \"mediaIndex\"\n                                },\n                                {\n                                  \"$len\": {\n                                    \"$ref\": \"request.images\"\n                                  }\n                                },\n                                {\n                                  \"$len\": {\n                                    \"$ref\": \"request.videos\"\n                                  }\n                                },\n                                1\n                              ]\n                            }\n                          }\n                        }\n                      }\n                    ]\n                  }\n                }\n              },\n              {\n                \"$coalesce\": [\n                  {\n                    \"$ref\": \"request.providerOptions.prism-seedance.body\"\n                  },\n                  {\n                    \"$ref\": \"request.providerOptions.prism-seedance.extra_body\"\n                  },\n                  {}\n                ]\n              }\n            ]\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}\",\n          \"contentType\": \"application/json\"\n        },\n        \"cancel\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/videos/{{taskId}}/cancel\",\n          \"contentType\": \"application/json\"\n        },\n        \"result\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/videos/{{taskId}}/content\",\n          \"headers\": {\n            \"Accept\": \"video/mp4\"\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"response.task_id\"\n              },\n              {\n                \"$ref\": \"response.taskId\"\n              },\n              {\n                \"$ref\": \"response.data.id\"\n              },\n              {\n                \"$ref\": \"response.data.task_id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.status\"\n              },\n              {\n                \"$ref\": \"response.state\"\n              },\n              {\n                \"$ref\": \"response.task_status\"\n              },\n              {\n                \"$ref\": \"response.data.status\"\n              },\n              \"pending\"\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.error.message\"\n              },\n              {\n                \"$ref\": \"response.error\"\n              },\n              {\n                \"$ref\": \"response.message\"\n              },\n              {\n                \"$ref\": \"response.msg\"\n              },\n              {\n                \"$ref\": \"response.fail_reason\"\n              },\n              {\n                \"$ref\": \"response.detail\"\n              }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.video_url\"\n              },\n              {\n                \"$ref\": \"response.content.video_url\"\n              },\n              {\n                \"$ref\": \"response.metadata.url\"\n              },\n              {\n                \"$ref\": \"response.videoUrl\"\n              },\n              {\n                \"$ref\": \"response.result_url\"\n              },\n              {\n                \"$ref\": \"response.url\"\n              },\n              {\n                \"$ref\": \"response.output.url\"\n              },\n              {\n                \"$ref\": \"response.output.video_url\"\n              },\n              {\n                \"$ref\": \"response.result.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.video_url\"\n              },\n              {\n                \"$ref\": \"response.data.url\"\n              }\n            ]\n          },\n          \"errorPaths\": [\n            \"error.code\",\n            \"error.message\",\n            \"detail\"\n          ],\n          \"messagePaths\": [\n            \"error.message\",\n            \"error\",\n            \"message\",\n            \"msg\",\n            \"fail_reason\",\n            \"detail\"\n          ],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+}
