@@ -118,6 +118,35 @@ func TestPlanRecoversGapsInSourceOrder(t *testing.T) {
 	}
 }
 
+func TestSourceWindowToleratesLayoutAndPunctuationDrift(t *testing.T) {
+	// 原文里存在字面量 "\n" 和缩进，模型引句可能把跨段两句用逗号连起来——这是线上真实失败的形态。
+	const chapter = "铁链三三两两的散落在地上。" + "\\n\\n    " +
+		"就在两个人震惊的时候。" + "\\n\\n    " +
+		"广播声再次响起了....." + "\\n\\n    " +
+		"这一次，广播再次受到干扰。"
+	window := SourceWindow{
+		StartQuote: "就在两个人震惊的时候，广播声再次响起了.....",
+		EndQuote:   "这一次，广播再次受到干扰。",
+	}
+	start, end, err := window.Bounds(chapter)
+	if err != nil {
+		t.Fatalf("layout drift must still locate the excerpt: %v", err)
+	}
+	if !strings.HasPrefix(chapter[start:], "就在两个人震惊的时候。") || !strings.HasSuffix(chapter[:end], window.EndQuote) {
+		t.Fatalf("matched slice is wrong: %q", chapter[start:end])
+	}
+
+	// 真正的缺失不能被放宽后误命中。
+	if _, _, err := (SourceWindow{StartQuote: "原文根本没有这句", EndQuote: window.EndQuote}).Bounds(chapter); err == nil || !strings.Contains(err.Error(), "不存在或不唯一") {
+		t.Fatalf("absent quote must stay invalid: %v", err)
+	}
+	// 归一化之后仍然重复，必须继续判为不唯一。
+	dup := "他来了。他来了。"
+	if _, _, err := (SourceWindow{StartQuote: "她走了。", EndQuote: "他来了。"}).Bounds(dup); err == nil || !strings.Contains(err.Error(), "不存在或不唯一") {
+		t.Fatalf("normalized ambiguity must stay invalid: %v", err)
+	}
+}
+
 func TestStoryboardImportRejectsPartialResults(t *testing.T) {
 	const header = "| 动作 | 对白 | 旁白 |\n| --- | --- | --- |\n"
 	mixed := header + "| 推门 | 甲：我回来了 | 三年前，她也说过这句话 |"
