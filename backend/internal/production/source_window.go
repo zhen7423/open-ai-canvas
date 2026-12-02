@@ -72,6 +72,18 @@ func normalizeForMatch(s string) ([]rune, []int, []int) {
 		if unicode.IsSpace(it.r) || isQuoteRune(it.r) {
 			continue
 		}
+		// 省略号数量在网文与模型引句间经常漂移（…… / ……… / ...），视为同一个断句标记。
+		if it.r == '…' {
+			if collapsed {
+				ends[len(ends)-1] = it.end
+				continue
+			}
+			out = append(out, '|')
+			starts = append(starts, it.start)
+			ends = append(ends, it.end)
+			collapsed = true
+			continue
+		}
 		if isClauseRune(it.r) {
 			if collapsed {
 				ends[len(ends)-1] = it.end

@@ -68,6 +68,13 @@ func CheckAdaptedDialogueSources(chapters []string, shots []ScriptShot) (int, []
 					found = true
 					break
 				}
+				// 与分集取材同一套排版容差：引句可能跨段、带缩进或全半角标点漂移，
+				// 逐字不中时忽略空白/引号/句读差异再匹配一次；真实缺失仍会失败。
+				hay, _, _ := normalizeForMatch(chapter)
+				if first, _ := indexRunes(hay, normalizeRunes(quote)); first >= 0 {
+					found = true
+					break
+				}
 			}
 		}
 		if !found {

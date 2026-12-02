@@ -35,6 +35,22 @@ func TestAdaptedNovelRequiresLiteralSourceAnchors(t *testing.T) {
 	}
 }
 
+func TestAdaptedQuoteToleratesLayoutDrift(t *testing.T) {
+	// 线上真实失败形态：网文一句台词被叙述打断成多段，模型引句把相邻段落连起来、
+	// 丢掉引号或把省略号数量写错。排版差异应放行，真实缺失仍要拦截。
+	chapters := []string{"　　“实战课难免受伤！”王老师突然拔高声音打断，却不敢看场中，\n\n　　“继续！武者哪有不受伤的！”\n\n　　话音在发抖。\n\n　　“我可能会………没那么愧疚。”"}
+	shots := []ScriptShot{
+		{Speaker: "王老师", Dialogue: "实战课难免受伤！继续！", SourceQuote: "实战课难免受伤！”王老师突然拔高声音打断，却不敢看场中，“继续！武者哪有不受伤的！"},
+		{Speaker: "时长生", Dialogue: "我可能会没那么愧疚。", SourceQuote: "我可能会………没那么愧疚。"},
+		{Speaker: "时长生", Dialogue: "我可能会没那么愧疚。", SourceQuote: "我可能会……没那么愧疚。"},
+		{Speaker: "李华", Dialogue: "现在补上！", SourceQuote: "原文没有这句话！"},
+	}
+	selected, missing := CheckAdaptedDialogueSources(chapters, shots)
+	if selected != 4 || len(missing) != 1 || !strings.Contains(missing[0], "第4镜") {
+		t.Fatalf("selected %d, missing %v", selected, missing)
+	}
+}
+
 func TestPlanAndScriptReadTheSameChapterTail(t *testing.T) {
 	source := []Chapter{{Index: 1, Text: strings.Repeat("春", 8500) + "雪后看见第一列火车"}}
 	plan := PlanPrompt("书", Settings{}, "", source, 2, "", &WritingSkill{Name: "试用分集", Content: "以事件容量估时"})
