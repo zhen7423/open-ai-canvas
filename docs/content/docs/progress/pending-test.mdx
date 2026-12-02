@@ -19,6 +19,21 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 - Chrome 已用实际绘图弹窗和隔离数据确认首次落笔、工具切换、保存和重开均正常，启用画笔时绘图区尺寸与可见区域一致。
 - [ ] 在登录后的画布首次打开空白绘图和已有笔迹的绘图，确认进入后可以直接画。切换到其他工具再切回画笔，确认笔迹可保存并在重新打开后显示。
 
+## 合并上游 5 提交并部署（2026-12-02，LAN 栈，末号 `f16676c3`）
+
+- 本轮范围：`git merge upstream/main` 合入 5 条上游提交（#1172 画布生成前置校验失败不再卡加载、#1176 画布拼图多选布局编辑与 PNG 输出、#1177 Shell 脚本固定 LF、#1178 协作规范文档、#1179 音频时长按已解码音频包累计），加上本地一条短剧改动（`7426ca32`，对白出处引句匹配容忍空白/引号/省略号漂移，引导语要求从【对应原文】原样复制）。唯一冲突是 `.gitattributes`：取上游的 `*.sh text eol=lf` 通配替掉原来的 `plugin-packages/*.sh`，本分支的 LF 锁块原样保留。
+- 冲突教训：两方都在文件首行改同一条规则时，git 会把整段当冲突块；这次两边各自的注释块还叠加成了 27 行（含 `upstream/main` 未闭合标记）。合并后立刻出现 `upstream/main is not a valid attribute name: .gitattributes:27`，即残留冲突标记被当作属性名解析。
+- 本地门禁情况（如实记录，**未完整通过**）：`web:typecheck` ✓、`web:lint` ✓、`web:format` ✓；`web:test` ✗ 一条（`请求日志按记录时间展示，在排障视图直接显示作品尺寸、执行和结果` 75 秒超时，与本轮改动无关的既有 flaky）；`backend:pi-runtime` ✗（依赖未装的既有红）；`backend:gofmt` 在 Windows 上把 1840 个 CRLF 检出文件全报红，属环境假红——改为只对本轮改动的 Go 文件核验，规范化 CRLF→LF 后 `gofmt -l` 零命中。补跑 `cd backend && go test ./internal/production/` ok、`go build ./...` exit 0、`cd web && bun test canvas-collage.test.ts` 9 pass。中途跑全量门禁把宿主机压到卡死（构建 + 测试并行争抢内存），此后改为一包一验。
+- 部署：`docker-compose.lan.yml` 停 backend → 卷内第 N 份备份 `pre-f16676c3-<UTC>` → `up -d --build` 重建 backend/web 两镜像 → 后端 `Healthy`。web 在 `up -d` 当刻尚未监听（`Up 7 seconds (health: starting)`，请求被拒），15 秒后 `healthy` 并 `GET /` 200（10,545 B）。
+- 上线核对：`schema` `9001/9001` ＋ `yingce 4/4`、`database/runtime/schema` 三项 true、`ready=true`、`activeWorkerTasks=0`；`build.version` 仍 **v1.9.0**（本批 `VERSION` 没动）。入口换成 `index-DUl8xkD9.js`，镜像内 assets **1729** 只（上一批 1709）；`i18n-CMgqGd9X.js` 容器内 md5 与 1888 回读**逐字节相同**（`6ed8a56cbe78d76536233d5a80cd9778`，1,136,261 B）。**注意**：`New-Object/Invoke-WebRequest` 解出来的 `Content` 是 UTF-16 `String`，直接按 UTF-8 写盘再取 md5 会算错（本次先得到 `a1f4cf9b…` 的假不符），核对产物必须用 `-OutFile` 落的原始字节。
+- 上游新路由的探针：`/api/openapi.yaml` 200（300,729 B）；拼图功能体现在 `project-BCDx5nqz.js`（含 `collage`）与 `i18n-CMgqGd9X.js`（含「拼图」）两只产物里。
+- 待验项：
+  - [ ] #1176 画布拼图：真实登录态下多选图片 → 选布局 → 调内边距/间隙 → 导出 PNG，横竖画布两种朝向都走一遍。
+  - [ ] #1172 画布生成前置校验失败后节点应回到可操作态，不再停在加载中。
+  - [ ] #1179 音频计费：一条真实音频任务完成后核对用量与时长口径。
+  - [ ] `7426ca32` 短剧对白出处：重跑一次改编对白的分镜生成，确认跨段引句不再被误判缺失。
+  - [ ] 上一节的既有待验项（#1101/#1102/#1103、六项浏览器验收等）仍未核销。
+
 ## 部署 v1.8.7.1 后未发版批次（2026-11-23，LAN 栈，含 web 预取适配器自修与推送）
 
 - 本节核销下方「合并上游 v1.8.7.1 之后未发版的一批（2026-11-22，3 提交，末号 `77cea9cb`）」的待验项。那一节里"线上栈本轮完全未动"与"待他裁决"两条记的是当时的状态，本节的现值以这里为准（历史位保留不改写）。
