@@ -5,6 +5,16 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 部署固定切段多场景（2026-12-02，LAN 栈，提交 `a2c8b0ef`）
+
+- 推送：`8c0bda21..a2c8b0ef` 共 1 个提交（feat(drama) 固定切段支持一段多场景，8 文件 41+/9-）。推前 fetch 后与 origin/main 0/0 无需 rebase；清 HTTPS_PROXY 直连推送成功，推后 `git ls-remote origin refs/heads/main` = `a2c8b0ef29812d5eaf5d9686927f9e6c6521c387` 与本地 HEAD 逐字节相同。用户既有 `prompts.go`/`dialogue_check.go` 未提交改动未触碰。
+- 推送前门禁（容器内串行，宿主机并行跑门禁+构建曾把机器压卡死被用户叫停——**本机严禁宿主机全量门禁与构建并行**）：
+  - 后端 `yingce-gobuild:dev` 挂源码+缓存卷：`go build ./...`=0、`go vet ./internal/...`=0、改动 5 文件 LF 副本 `gofmt -l` 零命中、非 app 包测试全 ok（REST_EXIT=0）、`internal/app` 2146 用例按名排序 4 分片全 ok（SHARD1–4_EXIT=0，167.7/195.5/183.4/162.7s）。**容器内 Linux 无 Windows `.settings-key` Sync 环境红，TestDramaPausedKeepsRecoverableCastImageJob 等全部通过**。
+  - 前端 `yingce-webbuild:merge` 整树挂载（修复 backend JSON 导入与白名单一致性用例）+ apt 装 git（修复 formatting gate）：`tsc --noEmit`=0、`eslint`=0、changed-file formatting=0（本次 web 改动文件通过，docs 两文件按 legacy 跳过）、pretest 单独复跑 21 pass/0 fail（首跑那条「请求日志按记录时间展示」75s 超时为既有 flaky，pending-test :37 早有记载）、全量 `bun test --timeout 60000` **3821 pass / 7 fail**。7 条定性：5 条 commit image reuse/digest promotion 为手册登记的环境红族；`renders an agent node link…` 单独复跑 2×7 pass/0 fail 属全量负载下 flake；`the source bootstrap installs offline and repacks byte-for-byte…` 在基线 HEAD~1 同样失败（sha256/sizeBytes 差 9 字节，bootstrap zip 与 lock 的既有漂移），非本改动引入。**失败名单无一条由本次提交新增**。
+- 部署（UTC 10:36–10:40，LAN 栈已是 PostgreSQL17+Redis8 四服务）：`docker compose -f docker-compose.lan.yml --env-file .env.lan build backend web` BUILD_EXIT=0 → 停库前 `/api/health/ready` activeWorkerTasks=0、draining=false → **pg_dump -Fc 备份**（不再是卷内 .db 拷贝）：容器内 `/tmp/pre-a2c8b0ef-20261202T103637Z.dump` 445,643,545 B，`pg_restore --list` TOC 1249 条校验可读，宿主副本 `.local/tmp/pre-a2c8b0ef-20261202T103637Z.dump` → `stop backend`（web/postgres/redis 不动）→ `up -d backend web` 两容器 Recreated 后 healthy。本轮无迁移：schema 9001/9001 + yingce 4/4 不变，启动日志 3 分钟内零 error/panic/fatal。
+- 上线实锤（VERSION 未抬，build.version 仍 v1.9.0 无判别力，用字面量痕迹）：后端二进制 `grep -ac "只按时长装箱"` 命中 **1**（新 PromptRules fixed 文案进包），旧文案「遇到换场从新段开始」命中 **0**（已移除）；web 入口 chunk 换为 `index-CNs9M0KZ.js`，新固定档说明「一段可含多个场景」落在 `style-picker-BpMgGv2x.js`（容器内 grep 命中）。`/api/health/ready` ready=true、database/runtime/schema checks 全 true。
+- 本地未覆盖（CI 兜底）：golangci-lint 未装未跑；CANVAS_TEST_POSTGRES_DSN 未设时 PG/redis 协调 5 用例跳过；支付插件双架构未验；预演台 Chrome E2E 本轮无 previs 改动不触发。真实作品固定档跨场景合段与出片验收见下节待验项。
+
 ## 短剧固定切段支持多场景
 
 - 改动：分镜规则「剧情段」选「固定」时，分段只按固定档位时长装箱，换场不再强制另起一段；一段可含多个场景，段标题按段内场景依次命名（最多 3 个），段视频提示词在段内换场的镜头逐镜写明「本镜换场到 X，按该场景重新建立空间与光线」。智能/范围模式保持换场另起一段不变。剧本硬约束提示词、前端固定档说明与 `http-api.mdx` 已同步。
