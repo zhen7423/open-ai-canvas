@@ -5,6 +5,17 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 短剧固定切段支持多场景
+
+- 改动：分镜规则「剧情段」选「固定」时，分段只按固定档位时长装箱，换场不再强制另起一段；一段可含多个场景，段标题按段内场景依次命名（最多 3 个），段视频提示词在段内换场的镜头逐镜写明「本镜换场到 X，按该场景重新建立空间与光线」。智能/范围模式保持换场另起一段不变。剧本硬约束提示词、前端固定档说明与 `http-api.mdx` 已同步。
+- 涉及：`backend/internal/production/timing.go`（fixed 忽略换场断点）、`storyboard.go`（PromptRules fixed 文案）、`segment_prompt.go`（段内换场逐镜句）、`web/src/pages/projects/storyboard-rules.tsx`（固定档 detail）。
+- 已验证：`go test ./internal/production/ -count=1` ok、`go build ./...` exit 0；`go test ./internal/app/ -run TestDrama` 仅 `TestDramaPausedKeepsRecoverableCastImageJob` 失败，错误为 `sync …\Temp\…: Access is denied.`（`.settings-key` 发布时 `file.Sync()` 被本机文件系统拒绝）——同路径的 `TestSettingsEncryptionKeyPublication` 等未改动用例同样失败，且把 TMP 指到工作区内仍复现，属既有环境问题，与本改动无关。改动 Go 文件规范化 LF 后 `gofmt -l` 零命中；前端改动文件 Prettier 检查 unchanged。
+- 待验项：
+  - [ ] 真实作品选「固定」档（如 10 秒）生成含换场的分镜：确认跨场景镜头合进同一段、段标题为多场景名、段数与费用预估按新装箱口径。
+  - [ ] 该段出片：确认段内换场处画面按新场景重建空间，不沿用上一镜空间；淡黑/闪白转场句仍正常。
+  - [ ] 「智能」「范围」模式回归：换场仍另起一段，行为与改动前一致。
+  - [ ] 导入分镜表（锁定镜长）走固定档：确认装箱结果与参考图归属正确，段首换场衔接（scene 衔接模式）仍按场界判断。
+
 ## 即梦画布导入
 
 - [ ] 顶栏「导入画布」选择「导入即梦画布」，粘贴公开分享链接（`https://jimeng.jianying.com/ai-tool/ai-canvas/<ID>`）或画布 ID：先显示节点/连线数量，确认后显示转存进度，结束后节点、连线和背板出现在当前视野中央；拖动背板时子节点跟随。

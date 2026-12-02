@@ -321,6 +321,11 @@ func SegmentVideoPrompt(in SegmentPromptInput) string {
 		} else if index > 0 && shot.Transition == TransitionWhite {
 			b.WriteString("本镜以短暂闪白切入。\n")
 		}
+		// 固定档允许一段含多个场景：段内换场时逐镜交代空间切换，避免沿用上一镜的空间。
+		if index > 0 && strings.TrimSpace(shot.Scene) != "" && strings.TrimSpace(in.Shots[index-1].Scene) != "" &&
+			NormalizeName(shot.Scene) != NormalizeName(in.Shots[index-1].Scene) {
+			b.WriteString("本镜换场到" + strings.TrimSpace(shot.Scene) + "，按该场景重新建立空间与光线，不沿用上一镜的空间。\n")
+		}
 		if index > 0 && strings.TrimSpace(shot.ImagePrompt) != "" {
 			b.WriteString("起幅：" + strings.TrimSpace(shot.ImagePrompt) + "\n")
 		}

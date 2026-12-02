@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"yingce/backend/internal/model"
@@ -128,14 +129,15 @@ func TestDramaSceneAliasesResolveBeforeScriptPartition(t *testing.T) {
 		castByID[cast.ID] = cast
 	}
 	drafts := buildDramaSegmentDrafts(settings, dramaBibleMeta{}, shots, castByID, nil)
+	// 固定 5 秒档只按时长装箱：2+2、5、2+2、2+2、2 五段（尾镜装不进前段时独占一段），别名与场记仍决定段首换场和参考图归属。
 	for index, want := range []struct {
 		name, asset string
 		segment     int
 		newScene    bool
 	}{
 		{"客运总站", station.Name, 0, false}, {"老车站", station.Name, 0, false}, {"老车站", station.Name, 1, false},
-		{"老车站", station.Name, 2, true}, {"老车站（次日）", station.Name, 3, true}, {"", "", 3, false},
-		{"码头（内景）", "码头（内景）", 4, true}, {"码头（外景）", "码头（外景）", 5, true},
+		{"老车站", station.Name, 2, true}, {"老车站（次日）", station.Name, 2, true}, {"", "", 3, false},
+		{"码头（内景）", "码头（内景）", 3, true}, {"码头（外景）", "码头（外景）", 4, true},
 	} {
 		shot := shots[index]
 		if shot.Scene != want.name || castByID[shot.SceneCastID].Name != want.asset || shot.SegmentIndex != want.segment || dramaSceneCut(shots, index) != want.newScene {
@@ -145,7 +147,7 @@ func TestDramaSceneAliasesResolveBeforeScriptPartition(t *testing.T) {
 			t.Fatalf("shot %d with no location gained a scene asset", index)
 		}
 		draft := drafts[want.segment]
-		if refs := draft.view.Request.References; want.asset != "" && (len(refs) != 1 || refs[0].CastID != shot.SceneCastID) {
+		if refs := draft.view.Request.References; want.asset != "" && !slices.ContainsFunc(refs, func(ref DramaSegmentReference) bool { return ref.CastID == shot.SceneCastID }) {
 			t.Fatalf("segment %d references %+v, want set %q", want.segment, refs, want.asset)
 		}
 		if index > 0 && shot.SegmentIndex != shots[index-1].SegmentIndex && (draft.input.NewScene != want.newScene || drafts[want.segment-1].input.EndAtCut != want.newScene) {

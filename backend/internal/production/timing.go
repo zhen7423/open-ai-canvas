@@ -237,7 +237,8 @@ func partitionShots(scenes []ShotScene, durations []int64, limits SegmentLimits,
 	breaks := make([]bool, len(scenes))
 	var previous ShotScene
 	for index, scene := range scenes {
-		breaks[index] = scene.CutsAfter(previous)
+		// 固定档只按时长装箱：换场可以留在段内，由段提示词逐镜交代空间切换。
+		breaks[index] = limits.Mode != SegmentFixed && scene.CutsAfter(previous)
 		if scene.HasLocation() {
 			previous = scene
 		}

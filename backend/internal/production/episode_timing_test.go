@@ -44,6 +44,13 @@ func TestSceneBoundariesApplyAcrossSourcesAndModelSlots(t *testing.T) {
 				} else {
 					durations, segments, err = settings.PlanWrittenTiming(shots, source == SourceStoryboard, model)
 				}
+				if settings.SegmentMode == SegmentFixed {
+					// 固定档只按时长装箱：3×4 秒装满一个 12 秒段，换场留在段内。
+					if err != nil || !slices.Equal(durations, []int64{4000, 4000, 4000}) || len(segments) != 1 || segments[0].End != 3 {
+						t.Fatalf("%s/%s %q: %v %+v %v", settings.SegmentMode, source, locations, durations, segments, err)
+					}
+					continue
+				}
 				if err != nil || !slices.Equal(durations, []int64{4000, 4000, 4000}) || len(segments) != 2 || segments[0].End != 2 || segments[1].Title != locations[2] {
 					t.Fatalf("%s/%s %q: %v %+v %v", settings.SegmentMode, source, locations, durations, segments, err)
 				}
@@ -69,10 +76,16 @@ func TestConfirmedSegmentEditPointUsesFinalWrittenCut(t *testing.T) {
 
 func TestSceneBoundaryChargesBothRequestsAndKeepsWrittenCuts(t *testing.T) {
 	model := DurationOptions{Values: []int{5, 10, 15}}
-	settings := StoryboardSettings{SegmentMode: SegmentFixed, SegmentSeconds: 10}
+	settings := StoryboardSettings{SegmentMode: SegmentRange, SegmentMinSeconds: 10, SegmentMaxSeconds: 10}
 	shots := []ScriptShot{{Scene: "甲", DurationSeconds: 4}, {Scene: "乙", DurationSeconds: 4}}
 	if _, _, err := settings.PlanEpisodeTiming(shots, 15, model); err == nil || !strings.Contains(err.Error(), "20.0 秒") {
 		t.Fatalf("two scenes each need one 10s request: %v", err)
+	}
+	// 固定档允许段内换场：两场各 4 秒合进一个 10 秒请求。
+	fixed := StoryboardSettings{SegmentMode: SegmentFixed, SegmentSeconds: 10}
+	durations, segments, err := fixed.PlanEpisodeTiming(shots, 15, model)
+	if err != nil || !slices.Equal(durations, []int64{4000, 4000}) || len(segments) != 1 || segments[0].End != 2 || segments[0].Title != "甲 / 乙" {
+		t.Fatalf("fixed packs both scenes into one request: %v %+v %v", durations, segments, err)
 	}
 	if _, _, err := settings.PlanWrittenTiming([]ScriptShot{{Scene: "仓库", DurationSeconds: 12}}, true, model); err == nil || !strings.Contains(err.Error(), "第 1 镜") {
 		t.Fatalf("a locked 12s shot must not be truncated to 10: %v", err)

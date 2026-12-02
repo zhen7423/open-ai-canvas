@@ -113,7 +113,7 @@ export function EpisodeDurationInput({ value, onChange, creationDraft }: { value
 
 const SEGMENT_MODES: Array<{ value: DramaSegmentMode; label: string; detail: string }> = [
     { value: "auto", label: "智能", detail: `换场另起一段，同场优先 ${AUTO_SEGMENT_WINDOW.min}–${AUTO_SEGMENT_WINDOW.max} 秒，按完整镜头和可用档位调整` },
-    { value: "fixed", label: "固定", detail: "换场另起一段，每段按固定档位生成" },
+    { value: "fixed", label: "固定", detail: "每段按固定档位生成，只按时长装箱，一段可含多个场景" },
     { value: "range", label: "范围", detail: "换场另起一段，每段选范围内能容纳分镜的模型档位" },
 ];
 

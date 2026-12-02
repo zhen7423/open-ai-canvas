@@ -49,7 +49,7 @@ const (
 
 	// SegmentAuto 按剧情节拍（场景切换）切段，单段不超过视频模型单次上限。
 	SegmentAuto = "auto"
-	// SegmentFixed 每段按指定档位请求，换场从新段开始。
+	// SegmentFixed 每段按指定档位请求，只按时长装箱，换场可以留在段内。
 	SegmentFixed = "fixed"
 	// SegmentRange 每段在 SegmentMinSeconds–SegmentMaxSeconds 之间，优先在场景切换处断开。
 	SegmentRange = "range"
@@ -425,7 +425,7 @@ func (s StoryboardSettings) PromptRules(episodeSeconds int, segment SegmentLimit
 	const unit = "一段一次生成视频，段长按同场镜头累加"
 	switch {
 	case segment.Mode == SegmentFixed:
-		fmt.Fprintf(&b, "剧情段：每 %d 秒一个剧情段（%s），遇到换场从新段开始。每段按固定档位计入生成预算。\n", segment.MaxMs/1000, unit)
+		fmt.Fprintf(&b, "剧情段：每 %d 秒一个剧情段（一段一次生成视频，段长按镜头累加），只按时长装箱，换场可以留在段内、由该镜交代空间切换。每段按固定档位计入生成预算。\n", segment.MaxMs/1000)
 	case segment.Mode == SegmentRange:
 		fmt.Fprintf(&b, "剧情段：每个剧情段 %d–%d 秒（%s）。同场镜头连排，换场另起一段，短场也须预留一个可用档位。\n", segment.MinMs/1000, segment.MaxMs/1000, unit)
 	case segment.MaxMs > 0 && segment.MinMs > 0:
