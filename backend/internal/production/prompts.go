@@ -103,7 +103,7 @@ func WritingSkillReferenceText(content string) string {
 	return skillReferenceEscaper.Replace(content)
 }
 
-const assetEvidenceRule = "画风只决定表现媒介、材质、色彩与光线。地点、时代、服饰与道具以原文和已确认设定为准。原文没写清外貌或环境时，appearance 必须留空，不要凭名字或身份编造。"
+const assetEvidenceRule = "画风只决定表现媒介、材质、色彩与光线。地点、时代、服饰与道具以原文和已确认设定为准。唯一例外：写作技能中平台合规要求的设定改写（如学段上移：高中→大学、大学→考研）优先于原文，名称、年龄、服装、场景与相关剧情按改写后的设定成套执行，不得保留原文旧设定。原文没写清外貌或环境时，appearance 必须留空，不要凭名字或身份编造。"
 
 // BibleSystemPrompt 约束全书设定建档的输出结构。
 func BibleSystemPrompt() string {
@@ -126,13 +126,13 @@ func BiblePrompt(title string, settings Settings, chapters []Chapter, maxChars i
 	b.WriteString("请输出：\n")
 	b.WriteString(`{"logline":"一句话卖点","tone":"整体基调","visualRules":"统一的色调与光线","eraAnchor":"原文可确定的年代、地域、技术与器物材质","forbiddenElements":[],"allowedExceptions":[],` +
 		`"characters":[{"name":"标准名","aliases":["别名/称呼"],"role":"主角/反派/配角","gender":"男/女","age":"年龄段",` +
-		`"description":"性格与身份","appearance":"第一次登场时原文写明的外貌、发型、服装","voice":"原文写明的音色、语速与说话方式",` +
+		`"description":"性格与身份","appearance":"第一次登场时的外貌、发型、服装（原文写明；技能要求设定改写时按改写后设定）","voice":"原文写明的音色、语速与说话方式",` +
 		`"looks":[]}],` +
 		`"props":[{"name":"道具名","description":"用途与归属","appearance":"可直接用于生图的外形、材质、颜色描述"}],` +
 		`"scenes":[{"name":"场景名","description":"用途","appearance":"可直接用于生图的环境描述"}]}` + "\n")
 	b.WriteString("要求：角色按重要性排序，最多 24 个，只保留会在镜头中出现的人物；同一人物的不同称呼必须合并到 aliases；道具最多 20 个，只保留反复出现或推动剧情的关键物件；场景最多 16 个，只保留反复出现的地点。\n")
 	b.WriteString(assetEvidenceRule + "\n")
-	b.WriteString("世界锚卡依据原文。只列与已知设定明确冲突的可见元素，把原作允许的跨时代、舞台化或主观呈现写进 allowedExceptions 并注明适用场合。未知留空，画风名称不能推导时代、地域或身份。人物锚卡沿用 appearance、voice、aliases、looks，无人场景可以没有角色。\n")
+	b.WriteString("世界锚卡依据原文；写作技能要求设定改写时，eraAnchor、visualRules 与场景按改写后的设定成套书写。只列与已知设定明确冲突的可见元素，把原作允许的跨时代、舞台化或主观呈现写进 allowedExceptions 并注明适用场合。未知留空，画风名称不能推导时代、地域或身份。人物锚卡沿用 appearance、voice、aliases、looks，无人场景可以没有角色。\n")
 	fmt.Fprintf(&b, "造型：同一角色在不同时期、身份或场合的服装与妆造明显不同时（如修仙者从散修到外门弟子、内门弟子、长老；都市人物的学生时代、刚工作、成为总裁），appearance 写第一次登场的造型，其余造型按时间顺序写进 looks，每个角色最多 %d 套；同一人物的五官、脸型与体态在各套造型里保持一致，只写服装、发型与妆容的变化。fromChapter / toChapter 用原文抽样里方括号中的章节序号，不确定的一端写 0；造型没有明显变化的角色 looks 给空数组。\n\n", MaxCharacterLooks)
 	b.WriteString("角色本体的 appearance 已是基础造型，禁止为了填充 looks 再建一套默认、初始、首次登场或与基础外观相同的造型；没有原文明示的换装依据时 looks 必须为 []。\n\n")
 	b.WriteString("只有确有额外换装时，looks 中才加入这样的对象：{\"name\":\"夜行装\",\"appearance\":\"这套造型的外貌、发型、服装与妆容\",\"fromChapter\":0,\"toChapter\":0}。章节序号必须是数字。characters、props、scenes 的每个条目都必须是独立的完整对象；所有条目结束后再闭合数组。每个字段名与字符串值必须分别用双引号包围，字段之间用逗号分隔。输出前检查整份 JSON 的括号和引号成对。\n\n")
@@ -369,7 +369,7 @@ func ScriptPrompt(ctx ScriptContext) string {
 		`"dialogue":"按本次素材与对白规则写的本镜台词（无则空）","action":"一句写清核心动作与可见的情绪转折","shotSize":"特写/近景/中景/全景/远景",` +
 		`"camera":"` + strings.Join(cameras, "/") + `","durationSeconds":` + formatDecimal(settings.Storyboard.AverageShotSeconds()) + `,"transition":"cut/fadeblack/fadewhite","imagePrompt":"静态起幅：站位、朝向、初始表情、构图与光线",` +
 		`"videoPrompt":"只补充 action 和 camera 未表达的运动轨迹或结束状态，无需补充时留空","sourceQuote":"对应原文的一小句"}],` +
-		`"cast":[{"kind":"character/prop/scene/look","name":"上面三张表里没有、本集新出现的角色/道具/场景（kind=look 时写角色名）","look":"kind=look 时写新造型名","appearance":"原文明示的外貌服装或外形环境","voice":"原文明示的角色音色与说话方式，未写明或非角色则留空"}]}` + "\n" + assetEvidenceRule + "\n")
+		`"cast":[{"kind":"character/prop/scene/look","name":"上面三张表里没有、本集新出现的角色/道具/场景（kind=look 时写角色名）","look":"kind=look 时写新造型名","appearance":"原文明示的外貌服装或外形环境（技能要求设定改写时按改写后设定）","voice":"原文明示的角色音色与说话方式，未写明或非角色则留空"}]}` + "\n" + assetEvidenceRule + "\n")
 	b.WriteString("造型规则：角色表里列了造型的角色，每个镜头在 looks 里写明本镜用哪套造型（值是该角色的造型名或“基础造型”）；没写的用标着“本集默认”的造型，没有默认就用基础造型。剧情里换装、回忆、伪装或时间跳跃时按原文换造型；角色本集换上了表里没有的新造型时，在 cast 里用 kind=look 列出（name 写角色名，look 写造型名，appearance 写这套造型完整的外貌、发型、服装与妆容）。\n")
 	b.WriteString("基础造型直接使用角色本体；只有原文明示换装且外观与基础造型不同，才允许在 cast 里新增 kind=look，禁止重复创建默认或首次登场造型。\n")
 	b.WriteString(settings.Storyboard.PromptRules(settings.EpisodeSeconds, ctx.Segment, format))
