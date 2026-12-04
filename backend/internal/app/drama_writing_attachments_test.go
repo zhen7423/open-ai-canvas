@@ -18,7 +18,7 @@ func TestSegmentWriterUsesNamesForOrdinaryAttachments(t *testing.T) {
 	}}
 	constrained := segmentPromptInputWithAvailableReferences(input, request)
 	prompt := production.SegmentWriterPrompt(constrained, "", nil)
-	for _, want := range []string{"随段附图的资产有林夏·雨衣、站台夜景", "随段附图：站台夜景", "林夏·雨衣。外貌、服装与发型严格以参考图为准", "怀表。外形与材质按文字设定保持一致"} {
+	for _, want := range []string{"随段附图的资产有林夏·雨衣、站台夜景", "随段附图：站台夜景", "林夏·雨衣。外貌、服装与发型以参考图为准", "本段文字写明的伤势、血迹、汗湿、脏污、衣物破损与持物优先于参考图，逐镜延续不得复原", "怀表。外形与材质按文字设定保持一致；破损、沾污、开合与归属逐镜延续不得复原"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("writing prompt is missing %q", want)
 		}

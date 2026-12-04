@@ -130,13 +130,14 @@ func TestDramaSceneAliasesResolveBeforeScriptPartition(t *testing.T) {
 	}
 	drafts := buildDramaSegmentDrafts(settings, dramaBibleMeta{}, shots, castByID, nil)
 	// 固定 5 秒档只按时长装箱：2+2、5、2+2、2+2、2 五段（尾镜装不进前段时独占一段），别名与场记仍决定段首换场和参考图归属。
+	// 第 4 镜同场淡黑不再算换场：同场断段会让「同场续接」丢掉上一段尾帧、退化成独立生成。
 	for index, want := range []struct {
 		name, asset string
 		segment     int
 		newScene    bool
 	}{
 		{"客运总站", station.Name, 0, false}, {"老车站", station.Name, 0, false}, {"老车站", station.Name, 1, false},
-		{"老车站", station.Name, 2, true}, {"老车站（次日）", station.Name, 2, true}, {"", "", 3, false},
+		{"老车站", station.Name, 2, false}, {"老车站（次日）", station.Name, 2, true}, {"", "", 3, false},
 		{"码头（内景）", "码头（内景）", 3, true}, {"码头（外景）", "码头（外景）", 4, true},
 	} {
 		shot := shots[index]

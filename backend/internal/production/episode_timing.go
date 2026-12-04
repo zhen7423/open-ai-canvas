@@ -48,6 +48,17 @@ func segmentBudgetGuide(episodeSeconds int, limits SegmentLimits, model Duration
 	if limits.Mode == SegmentAuto {
 		return guide + "\n"
 	}
+	if limits.Mode == SegmentRange {
+		// 范围档换场即断段，一场就是一段：按段长整除集长给出的「N 段 × M 秒」会误导排场，
+		// 这里改成按场提示，并点明碎场的补白代价。
+		least, most := max(1, episodeSeconds/last), max(1, episodeSeconds/first)
+		scenes := fmt.Sprintf("%d–%d", least, most)
+		if least == most {
+			scenes = strconv.Itoa(least)
+		}
+		return guide + fmt.Sprintf("换场另起一段，一场即一段：本集 %d 秒约排 %s 场，每场 %s 秒，场内再按项目节奏切镜。短于 %d 秒的场会补齐到 %d 秒生成，多出的秒数只作剪辑尾柄、不进成片；场数即视频生成次数，碎场越多费用越高。\n",
+			episodeSeconds, scenes, label, first, first)
+	}
 	for index := len(allowed) - 1; index >= 0; index-- {
 		seconds := allowed[index]
 		if episodeSeconds%seconds == 0 {

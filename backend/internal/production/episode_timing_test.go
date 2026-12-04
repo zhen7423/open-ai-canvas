@@ -13,7 +13,15 @@ func TestShotSceneAliasesAndExplicitSlate(t *testing.T) {
 		cut           bool
 	}{
 		{ShotScene{CastID: "station", Name: "总站"}, ShotScene{CastID: "station", Name: "老车站"}, false},
-		{ShotScene{CastID: "station", Name: "老车站"}, ShotScene{CastID: "station", Name: "老车站", Transition: TransitionWhite}, true},
+		// 同场内的淡黑/闪白不再单独断段：断段会让「同场续接」丢掉上一段尾帧、退化成独立生成。
+		{ShotScene{CastID: "station", Name: "老车站"}, ShotScene{CastID: "station", Name: "老车站", Transition: TransitionWhite}, false},
+		{ShotScene{Name: "老车站"}, ShotScene{Name: "老车站", Transition: TransitionBlack}, false},
+		// 同一资产的别名仍算同场，闪白不额外断段。
+		{ShotScene{CastID: "station", Name: "老车站"}, ShotScene{CastID: "station", Name: "月台", Transition: TransitionWhite}, false},
+		// 换场仍然断开，转场只是换场的伴随信号。
+		{ShotScene{Name: "老车站"}, ShotScene{Name: "渡口", Transition: TransitionBlack}, true},
+		// 还没建立场景时，非硬切仍视为一次刻意断开。
+		{ShotScene{}, ShotScene{Name: "老车站", Transition: TransitionWhite}, true},
 		{ShotScene{CastID: "station", Name: "总站（日）"}, ShotScene{CastID: "station", Name: "老车站（夜）"}, true},
 		{ShotScene{CastID: "station", Name: "总站（内景）"}, ShotScene{CastID: "station", Name: "老车站（外景）"}, true},
 		{ShotScene{CastID: "station", Name: "总站"}, ShotScene{CastID: "station", Name: "老车站（三年后）"}, true},
@@ -547,7 +555,7 @@ func TestNovelAndAuthoredScriptHaveDifferentTimingContracts(t *testing.T) {
 	model := DurationOptions{Min: 25, Max: 30, Step: 1}
 	ctx := ScriptContext{Settings: settings, Segment: settings.Storyboard.SegmentLimits(model), VideoDurations: model, SourceFormat: SourceNovel}
 	novel := ScriptSystemPrompt(SourceNovel, NovelDialogueVerbatim) + ScriptPrompt(ctx)
-	for _, want := range []string{"4 段 × 30 秒", "建议最多 60 镜", "逐字引用", "前后有因果的事件", "它引起的行动、决定或后果", "本集以约 120 秒为目标，最多 135 秒，无需凑整", `"durationSeconds":2,`, "2 秒有声镜可说 7 字", "3 秒镜头说完，最多 12 字", "画面看得见的变化不配同义旁白"} {
+	for _, want := range []string{"一场即一段", "建议最多 60 镜", "逐字引用", "前后有因果的事件", "它引起的行动、决定或后果", "本集以约 120 秒为目标，最多 135 秒，无需凑整", `"durationSeconds":2,`, "2 秒有声镜可说 7 字", "3 秒镜头说完，最多 12 字", "画面看得见的变化不配同义旁白"} {
 		if !strings.Contains(novel, want) {
 			t.Errorf("missing novel adaptation rule %q", want)
 		}
@@ -564,7 +572,7 @@ func TestNovelAndAuthoredScriptHaveDifferentTimingContracts(t *testing.T) {
 	}
 	ctx.SourceFormat = SourceStoryboard
 	storyboard := ScriptPrompt(ctx)
-	if !strings.Contains(storyboard, "镜头数与原分镜一致") || strings.Contains(storyboard, "4 段 × 30 秒") || strings.Contains(storyboard, "选句上限") {
+	if !strings.Contains(storyboard, "镜头数与原分镜一致") || strings.Contains(storyboard, "一场即一段") || strings.Contains(storyboard, "选句上限") {
 		t.Fatal("explicit storyboard timings and shot count must survive transcription")
 	}
 }

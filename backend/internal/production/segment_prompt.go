@@ -262,9 +262,9 @@ func SegmentVideoPrompt(in SegmentPromptInput) string {
 				line += "：" + detail
 			}
 			if ref.Label != "" || ref.AttachmentOnly {
-				line += "。外貌、服装与发型严格以参考图为准"
+				line += "。外貌、服装与发型以参考图为准；本段文字写明的伤势、血迹、汗湿、脏污、衣物破损与持物优先于参考图，逐镜延续不得复原"
 			} else {
-				line += "。外貌、服装与发型按文字设定保持一致"
+				line += "。外貌、服装与发型按文字设定保持一致；伤势、血迹、汗湿、脏污、衣物破损与持物逐镜延续不得复原"
 			}
 			b.WriteString(line + "。\n")
 		}
@@ -278,9 +278,9 @@ func SegmentVideoPrompt(in SegmentPromptInput) string {
 				line += "：" + detail
 			}
 			if ref.Label != "" || ref.AttachmentOnly {
-				line += "。外形与材质以参考图为准"
+				line += "。外形与材质以参考图为准；本段文字写明的破损、沾污、开合与归属优先于参考图"
 			} else {
-				line += "。外形与材质按文字设定保持一致"
+				line += "。外形与材质按文字设定保持一致；破损、沾污、开合与归属逐镜延续不得复原"
 			}
 			b.WriteString(line + "。\n")
 		}
@@ -321,7 +321,8 @@ func SegmentVideoPrompt(in SegmentPromptInput) string {
 		} else if index > 0 && shot.Transition == TransitionWhite {
 			b.WriteString("本镜以短暂闪白切入。\n")
 		}
-		// 固定档允许一段含多个场景：段内换场时逐镜交代空间切换，避免沿用上一镜的空间。
+		// 固定档、以及范围/智能档里留在段内的插入场与短场，都可能一段含多个场景：
+		// 段内换场时逐镜交代空间切换，避免沿用上一镜的空间。
 		if index > 0 && strings.TrimSpace(shot.Scene) != "" && strings.TrimSpace(in.Shots[index-1].Scene) != "" &&
 			NormalizeName(shot.Scene) != NormalizeName(in.Shots[index-1].Scene) {
 			b.WriteString("本镜换场到" + strings.TrimSpace(shot.Scene) + "，按该场景重新建立空间与光线，不沿用上一镜的空间。\n")

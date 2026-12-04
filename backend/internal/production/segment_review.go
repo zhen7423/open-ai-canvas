@@ -94,6 +94,10 @@ func SegmentReviewNotes(in SegmentPromptInput, prompt string, forbidden, excepti
 	if sceneChange > 0 {
 		notes = append(notes, fmt.Sprintf("第 %d 镜换场。检查是否有意用同一条视频实现这次转场。", sceneChange))
 	}
+	if in.TrailingHandleMs > 0 {
+		notes = append(notes, fmt.Sprintf("本段分镜只有 %s 秒，按分段下限补齐到 %s 秒生成，多出的 %s 秒是剪辑尾柄、不进成片但照付生成费用。核对这一场是否太碎：可与相邻同场合并，或补足场内节拍。",
+			secondsText(durationMs), secondsText(durationMs+in.TrailingHandleMs), secondsText(in.TrailingHandleMs)))
+	}
 	if short >= 3 && short*2 >= len(in.Shots) {
 		notes = append(notes, fmt.Sprintf("%d 镜短于两秒。回看关键信息和动作在切出前能否看清。", short))
 	} else if in.AverageShotSeconds > 0 && durationMs > 0 && len(in.Shots) >= 4 {

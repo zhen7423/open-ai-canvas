@@ -651,6 +651,30 @@ func TestSegmentShotsForVideoRebalancesShortTrailingSegment(t *testing.T) {
 	}
 }
 
+func TestSegmentShotsForVideoKeepsInsertScenesInsideOneSegment(t *testing.T) {
+	limits := SegmentLimits{Mode: SegmentRange, MinMs: 10000, MaxMs: 30000}
+	// 命名的回忆插入场：切进切出都在同一段里生成，不为 4 秒单独付一次生成费用。
+	flashback := SegmentShotsForVideo([]string{"大殿", "回忆旧宅", "大殿"}, []int64{10000, 4000, 10000}, limits)
+	if len(flashback) != 1 || flashback[0].Start != 0 || flashback[0].End != 3 {
+		t.Fatalf("a named flashback stays inside the surrounding segment: %+v", flashback)
+	}
+	// 没写「回忆」但切出去又切回原场的短场，同样留在段内。
+	cutaway := SegmentShotsForVideo([]string{"大殿", "廊下", "大殿"}, []int64{10000, 3000, 10000}, limits)
+	if len(cutaway) != 1 || cutaway[0].End != 3 {
+		t.Fatalf("a short cutaway returning to the same scene stays in one segment: %+v", cutaway)
+	}
+	// 一路向前的换场不是插入场：短场也照旧逐场生成。
+	forward := SegmentShotsForVideo([]string{"大殿", "廊下", "后山"}, []int64{10000, 3000, 10000}, limits)
+	if len(forward) != 3 || forward[1] != (Segment{Start: 1, End: 2, Title: "廊下"}) {
+		t.Fatalf("forward scene changes must still be generated separately: %+v", forward)
+	}
+	// 长到撑满自己一段的回忆仍独立生成，不硬塞进邻段。
+	long := SegmentShotsForVideo([]string{"大殿", "回忆旧宅", "大殿"}, []int64{10000, 25000, 10000}, limits)
+	if len(long) != 3 || long[1].Start != 1 || long[1].End != 2 {
+		t.Fatalf("a long flashback keeps its own segment: %+v", long)
+	}
+}
+
 func TestStripFrameDirectivesRemovesWorkFrameRules(t *testing.T) {
 	for _, tc := range []struct {
 		in       string

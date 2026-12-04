@@ -135,9 +135,14 @@ func (scene ShotScene) HasLocation() bool {
 	return scene.CastID != "" || NormalizeName(scene.Name) != ""
 }
 
+// CutsAfter 判断当前镜头是否要另起一段。换场由场景身份（资产、名称、光线、内外、时间跳变）决定，
+// 转场只是换场的伴随信号：同场内的淡黑/闪白不再单独断段——「同场续接」下断段会让该段丢掉上一段
+// 尾帧、退化成独立生成，站位与人物状态随之重置。转场档位由 EffectiveTransition 统一渲染，
+// 这里不再重复判断，避免全局转场设置与分镜字段两套口径。
 func (current ShotScene) CutsAfter(previous ShotScene) bool {
-	if NormalizeTransition(current.Transition) != TransitionCut {
-		return true
+	if !previous.HasLocation() {
+		// 还没建立场景：非硬切转场仍视为一次刻意断开。
+		return NormalizeTransition(current.Transition) != TransitionCut
 	}
 	if previous.CastID != "" && current.CastID != "" {
 		if previous.CastID != current.CastID {
@@ -230,6 +235,43 @@ type segmentRenderTiming struct {
 	roundingRoomMs int64
 }
 
+// insertSceneMaxSeconds 是短场留在段内的时长上限。回忆、闪回这类插入场本来就要切进切出，
+// 单独成段既多付一次生成费用，又让「同场续接」在插入场两侧都丢掉尾帧。
+const insertSceneMaxSeconds = 8
+
+var insertSceneName = regexp.MustCompile(`(?i)回忆|闪回|记忆|梦境|梦中|梦里|幻象|幻觉|想象|脑海|意识空间|前世|往事|flashback`)
+
+// relaxInsertSceneBreaks 把插入场的断点降级为可跨越：回忆/闪回一类的命名插入场，以及切出去
+// 又切回原场的短场（A→B→A），都不必单独占一次视频生成——独立成段既多付一次费用，又让
+// 「同场续接」在插入场两侧都丢掉尾帧。放行后仍由装箱算法按时长决定要不要并段，装不下就照旧
+// 断开；段提示词会逐镜交代空间切换。一路向前的换场（A→B→C）不在此列，仍逐场生成。
+func relaxInsertSceneBreaks(scenes []ShotScene, durations []int64, breaks []bool, limits SegmentLimits) {
+	room := max(int64(insertSceneMaxSeconds)*1000, limits.MinMs)
+	for start := 1; start < len(scenes); start++ {
+		if !breaks[start] {
+			continue
+		}
+		end, span := start+1, durations[start]
+		for end < len(scenes) && !breaks[end] {
+			span += durations[end]
+			end++
+		}
+		named := insertSceneName.MatchString(scenes[start].Name)
+		returns := end < len(scenes) && !scenes[end].CutsAfter(scenes[start-1])
+		limit := room
+		if named {
+			limit = room * 2
+		}
+		if span > limit || (!named && !returns) {
+			continue
+		}
+		breaks[start] = false
+		if end < len(scenes) {
+			breaks[end] = false
+		}
+	}
+}
+
 func partitionShots(scenes []ShotScene, durations []int64, limits SegmentLimits, render *segmentRenderTiming, budgetMs int64) ([]Segment, int64) {
 	if len(scenes) == 0 || len(durations) != len(scenes) {
 		return nil, 0
@@ -242,6 +284,9 @@ func partitionShots(scenes []ShotScene, durations []int64, limits SegmentLimits,
 		if scene.HasLocation() {
 			previous = scene
 		}
+	}
+	if limits.Mode != SegmentFixed {
+		relaxInsertSceneBreaks(scenes, durations, breaks, limits)
 	}
 	var preferredMin, preferredMax int64
 	if limits.Mode == SegmentAuto {
