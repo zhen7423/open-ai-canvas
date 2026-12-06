@@ -568,6 +568,10 @@ export function getSystemChannels() {
     return http.get<{ channels: ModelChannel[] }>("/channels/system");
 }
 
+export function getPublicHomeHallConfig() {
+    return http.get<{ homeHallMode: FeatureAvailability["homeHallMode"]; inspirationSourcesVisible: boolean }>("/public/home-hall", { session: "public" });
+}
+
 export function getFeatureAvailability() {
     return http.get<{ features: FeatureAvailability }>("/features");
 }
@@ -594,6 +598,7 @@ export function updateAdminFeatureAvailability(
             | "videoWorkbenchEnabled"
             | "ecommerceEnabled"
             | "ecommerceVideoEnabled"
+            | "homeHallMode"
         >
     >,
 ) {
