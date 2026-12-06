@@ -5,6 +5,20 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 部署上游 v1.9.1（2026-12-06，LAN 栈，合并提交 `a5df04e8`）
+
+- 合并：`git merge --no-ff upstream/main` 合入上游 30 个提交（tip `901fe6eb`，`VERSION` 抬到 v1.9.1，323 文件 +25081/−2351），仅 2 处冲突。`backend/internal/database/migrations.go` 保留本分支 `CurrentSchemaVersion = providerEgressMigrationVersion`（9001 账本），在 `schemaMigrations` 里先放上游 `121 discover_canvases` 再放本地 `9001 provider_egress_objects`；上游 `yingceSchemaMigrations` 的 `5 membership_cards` 自动合入。`docs/content/docs/progress/pending-test.mdx` 用仓库自带 `docs/ops/resolve-conflict-both.mjs` 取双份（ours 88 行 + theirs 5 行），CRLF 保留。合并后 `git grep` 冲突标记零命中，`go.mod`/`go.sum` 相对合并前零改动，`bun.lock` 仅因上游新增 `demucs-web`、`onnxruntime-web` 而 +36 行。
+- 验证一律在 Docker 内、对 `git archive` 导出的 **LF 树**（`core.autocrlf=false`，5876 文件，卷 `oaic-verify-tree-lf`）执行，宿主机只做编排：
+  - 后端 `yingce-gobuild:dev`（go1.25.14）：`gofmt -l .` 零命中、`go build ./...`=0、`go vet ./internal/...`=0、非 `internal/app` 包测试=0、`internal/app` **2163** 个顶层用例按名排序 4 分片全部退出 0。
+  - 前端 `yingce-webbuild:merge`（bun 1.3.9）：`bun install --frozen-lockfile`、`tsc --noEmit`、`eslint src test` 均 0；`bun run test` **3853 pass / 10 fail**（3863 项、579 文件、430s）。10 红里 9 条是 `web/test/ci-formatting.test.mjs` 的改动文件格式门禁——容器无 git 导致，容器内 `apt-get install git`（2.47.3）后复跑 **9/9 pass**；剩下 1 条 `test/channel-model-templates.interaction.test.ts` 的内层用例「漫创允许新增未列出的型号并编辑已有 Mini…」在并行负载下 5008.81ms 撞 5000ms 上限，单独复跑 **1 pass / 0 fail（43.25s）**。据此判定本轮前端门禁无代码级红。
+  - 迁移预演：把 `pg_dump -Fc`（534MB）恢复进一次性 `postgres:17-alpine` 容器，`migrate-schema status` 如预期报「数据库缺少迁移记录 121（discover_canvases）」并非零退出；`up` 后 `{"current":9001,"expected":9001,"yingceCurrent":5,"yingceExpected":5,"ready":true}`，`verify` 同值——生产账本停在 9001 时上游 113–121 与 yingce 5 仍会被补跑（`MigrateSchema` 按账本是否已有该 version 判定，见 `backend/internal/database/migrations.go:1501`）。
+- 部署：`docker compose -f docker-compose.lan.yml --env-file .env.lan build backend web` → 停服前 `activeWorkerTasks=0`、`draining=false`，基线 `build.version=v1.9.0`／`schema 9001/9001`／`yingce 4/4` → `pg_dump -Fc` 备份 `.local/backup/pre-deploy-v1.9.1-20261206-222748.dump`（534.4MB）→ `stop backend`（web/postgres/redis 不动）→ `up -d backend web`，两容器 Recreated 后 healthy（backend `sha256:652c9c1ec193…`，web `sha256:9b3e5c8a9d8d…`）。
+- 上线实锤：`/api/health/ready` 回 `build.version=v1.9.1`、`schema 9001/9001`、`yingce 5/5`、database/runtime/schema 三项 true；`docker logs --since 6m` 里 `level=ERROR|FATAL|panic:` 命中 **0**；web 首页 200（11210 B，入口 `/assets/index-DPetruZw.js` 200），经 1888 反代取 `/api/health/ready` 同值。新功能冒烟：`GET /api/public/discover/canvases` 回 `{"items":[],"categories":[],"page":1,"pageSize":20,"total":0,"hasMore":false}`，`/discover` 路由 200。
+- 事故与处置：D 盘写满到 0.02GB，Docker 虚拟机盘（`docker_data.vhdx`，117.4GB）无法增长，容器内全部只读（`read-only file system`、`bun test` `Aborted (core dumped)`、containerd `meta.db: read-only file system`）；清空 D 盘回收站（47.3GB）后空闲 39.84GB，`wsl --shutdown` 加重启 Docker Desktop 后四容器自愈，全部门禁重跑。
+- 本地未覆盖（CI 兜底）：`golangci-lint` 未装；`CANVAS_TEST_POSTGRES_DSN` 未设时 PG/Redis 协调用例跳过；支付插件双架构未验；本轮无 previs 改动，预演台 Chrome E2E 未触发。
+- [ ] 浏览器验收上游新功能：发现广场（发布／下架／点赞／一键复刻，以及来源画布删除后详情仍可读的保护）、移动端顶栏与触摸画布、生成节点素材引用与画布视频选择。
+- [ ] 沿用既有待验项：409 画布写重放（`canvas_concurrent_write`／`canvas_history_resources_missing`）基线复测、电商出品一次多图多视频、素材全量导出与素材包导入、Agent 排队与取消。
+
 ## 手机工作区与画布触摸操作
 
 手机顶栏将余额及充值入口收进头像菜单，次要画布命令集中到操作菜单；头像及工具菜单支持短屏滚动。节点、素材库、任务和历史使用横向入口，展开内容避让底栏，两组底栏统一宽高与居中规则。画布支持触摸拖动节点、空白处长按 500ms 新增；移动超过 8px、第二根手指或取消事件会取消长按，双指仍用于画布平移缩放。设置、工作台和后台补充窄屏滚动及触摸热区，Agent 浮窗预留画布底栏空间。
