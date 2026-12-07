@@ -5,6 +5,23 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 部署上游 v1.9.2（2026-12-07，LAN 栈，合并提交 `477d0fcd`）
+
+- 合并：`git merge --no-ff upstream/main` 合入上游 2 个提交（tip `ff1211f7`「fix(*): 短剧片场与调度 - 保留付费视频结果并解除过严生成门禁」，`VERSION` 抬到 v1.9.2，tip 提交 18 文件 +465/−70），**零冲突**。与本分支改动重叠的 5 个文件（`CHANGELOG.md`、`backend/internal/production/episode_timing.go`、`backend/internal/production/episode_timing_test.go`、`backend/internal/production/timing.go`、`docs/content/docs/backend/http-api.mdx`）逐项核对为叠加合入：合并结果相对本分支合入前仍含上游新增（CHANGELOG +12 行、`episode_timing.go` +17/−2、`timing.go` +2/−2、`http-api.mdx` +2/−2），本分支在这些文件里的改动未被回退。
+- 上游行为变化（v1.9.2 CHANGELOG）：已扣费的视频任务在分镜版本变化后只留历史记录、当前段无可播放视频 → 现在成功结果挂回当前段并标记为旧版；提示词与视频状态文案区分「已保留旧结果」与「完全未生成」；放宽可执行分镜的模型时长取整门禁；修复新增资产在自动模式下不排队生图、旧版草稿资产长期停留；片场分集栏搜索框与添加集/原著章节/矩阵按钮在窄栏的挤压错位。
+- 验证一律在 Docker 内、对 `git archive` 导出的 **LF 树**（`core.autocrlf=false`，5877 文件，卷 `oaic-verify-tree-lf`）执行，宿主机只做编排：
+  - 后端 `yingce-gobuild:dev`（go1.25.14）：`gofmt -l .` 零命中、`go build ./...`=0、`go vet ./internal/...`=0、非 `internal/app` 包测试 44 包全 0（53 个包，其余无测试文件）、`internal/app` **2169** 个顶层用例按名排序 4 分片全部退出 0（237s／210s／289s／241s）。
+  - Agent 运行时 `node:22-alpine`（v22.23.5）：`npm ci --omit=dev --ignore-scripts` 后 `node --test *.test.mjs` **18 pass / 0 fail**。必须在仓库布局内原地跑，复制到 `/tmp/pi` 会让 `agent-runtime.lifecycle.test.mjs` 找不到 `/yingce-agent/server.mjs`。
+  - 前端 `yingce-webbuild:merge`（bun 1.3.9，容器内补装 git 2.47.3 供格式门禁使用）：`bun install --frozen-lockfile`（1472 包）、`tsc --noEmit`、`eslint src test` 均 0；`bun run test` **3861 pass / 2 fail**（3863 项、579 文件、601s）。2 红都是并行负载超时：`test/channel-model-templates.interaction.test.ts` 60162.68ms 撞 60s、`test/drama-create-platform-preset.test.ts` 5101.47ms 撞 5s，隔离复跑分别 1 pass／4.65s 与 1 pass／55.46s，据此判定本轮前端门禁无代码级红。
+- 部署：`docker compose -f docker-compose.lan.yml --env-file .env.lan build backend web`（构建 0，构建期间不碰在线容器）→ 停服前 `activeWorkerTasks` 连续 35 次卡在 4（用户在用：4 条 `canvas_text` 任务，stage 生成模型持续续租），未等到 0 即部署 → `pg_dump -Fc` 备份 `.local/backup/pre-deploy-v1.9.2-20261207T012417Z.dump`（574,372,214 B ≈ 547.8MB，`pg_restore --list` 1289 条 TOC）→ `stop backend web` → `up -d backend web`。
+- 上线实锤：`/api/health/ready` 首轮即 `build.version=v1.9.2`、`schema 9001/9001`、`yingce 5/5`、database/runtime/schema 三项 true、`goVersion=go1.25.14`；`docker logs --since 20m` 里 `level=ERROR|FATAL|panic:` 命中 **0**；迁移账本零变化（上游 v1.9.2 无迁移），17 张业务表行数只增不减、无表增删（tasks 6877→6923、drama_shots 1470→1568、task_text_delta 5759→8134、drama_jobs 560→593 等，均为在线写入）。web 首页 200（11210 B，入口 `/assets/index-BLoSYYvD.js`）、`/api/openapi.yaml` 200（315270 B）、经 1888 反代取 `/api/health/ready` 同值。
+- 产物实锤：后端 `/usr/local/bin/yingce-backend`（84,888,696 B）含上游新增符号 `requeueDramaJobsForChangedTextModel`、`RequeueDramaJobForNewTaskWithPayload`；web 产物 `/assets/detail-DZmdd7gz.js` 含新文案「已生成旧版视频」「视频已生成，提示词待更新」。
+- 本地未覆盖（CI 兜底）：`golangci-lint` 未装；`CANVAS_TEST_POSTGRES_DSN` 未设时 PG/Redis 协调用例跳过；支付插件双架构未验；本轮无 previs 改动，预演台 Chrome E2E 未触发。
+- [ ] 浏览器验收短剧片场：分镜版本变化后已扣费的旧视频仍可播放并标「已生成旧版视频」，重新生成后替换为新版本；提示词过期、视频过期两组文案在明暗主题下的样式。
+- [ ] 变更文本模型后，此前解析或落库失败的文本任务应重排为新任务并走新模型（`requeueDramaJobsForChangedTextModel`），模型未变时仍沿用原任务，不重复生成。
+- [ ] 新增资产在自动模式下自动排队生图，旧版草稿资产不再长期停留；片场分集栏在窄栏和流水线布局下的按钮与搜索框不再挤压。
+- [ ] 模型时长取整放宽后实际跑一集，核对分段时长、镜数与费用预估是否仍与预估一致。
+
 ## 部署上游 v1.9.1（2026-12-06，LAN 栈，合并提交 `a5df04e8`）
 
 - 合并：`git merge --no-ff upstream/main` 合入上游 30 个提交（tip `901fe6eb`，`VERSION` 抬到 v1.9.1，323 文件 +25081/−2351），仅 2 处冲突。`backend/internal/database/migrations.go` 保留本分支 `CurrentSchemaVersion = providerEgressMigrationVersion`（9001 账本），在 `schemaMigrations` 里先放上游 `121 discover_canvases` 再放本地 `9001 provider_egress_objects`；上游 `yingceSchemaMigrations` 的 `5 membership_cards` 自动合入。`docs/content/docs/progress/pending-test.mdx` 用仓库自带 `docs/ops/resolve-conflict-both.mjs` 取双份（ours 88 行 + theirs 5 行），CRLF 保留。合并后 `git grep` 冲突标记零命中，`go.mod`/`go.sum` 相对合并前零改动，`bun.lock` 仅因上游新增 `demucs-web`、`onnxruntime-web` 而 +36 行。
