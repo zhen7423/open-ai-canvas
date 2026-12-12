@@ -40,7 +40,7 @@ import { AssetSchemePicker } from "../asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "../drama-model-picker";
 import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField, type DramaAssetResolutionField, type DramaStepSkills } from "../step-settings";
 import type { DramaSkillStep } from "../prompt-skill";
-import { DramaSoundField, WorldNotesField } from "../drama-shared";
+import { ChibiInnerVoiceField, DramaSoundField, WorldNotesField } from "../drama-shared";
 import { StoryboardRules } from "../storyboard-rules";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { uploadResourceFile } from "@/services/api/resources";
@@ -776,6 +776,7 @@ export const SettingsPanel = memo(function SettingsPanel({
     const setAssets = useCallback((assets: DramaAssetSettings) => setSettings({ assets }), [setSettings]);
     const setAssetResolution = useCallback((field: DramaAssetResolutionField, value?: string) => setSettings((settings) => ({ assets: { ...settings.assets, [field]: value } })), [setSettings]);
     const setWorldNotes = useCallback((worldNotes: string) => setSettings({ worldNotes }), [setSettings]);
+    const setChibiInnerVoice = useCallback((chibiInnerVoice: boolean) => setSettings({ chibiInnerVoice }), [setSettings]);
     const { bibleSkill, planSkill, scriptSkill, promptSkill, assets, stylePrompt } = settings;
     const skills = useMemo(() => ({ bible: bibleSkill, plan: planSkill, script: scriptSkill, prompt: promptSkill }), [bibleSkill, planSkill, scriptSkill, promptSkill]);
     const { resolution, propResolution, sceneResolution } = assets || {};
@@ -1009,11 +1010,12 @@ export const SettingsPanel = memo(function SettingsPanel({
                                     />
                                 </section>
                                 <section className="drama-cfg-card">
-                                    <SettingsTitle title="对白、声音与世界观" detail="约束改编台词口径、视频音频生成方式以及全剧时代背景" />
+                                    <SettingsTitle title="对白、声音与世界观" detail="约束改编台词口径、视频音频生成方式、全剧时代背景，以及心声是否由 Q 版化身出镜" />
                                     <div className="drama-cfg-pair">
                                         <NovelDialogueField value={settings.novelDialogueMode} onChange={(novelDialogueMode) => setSettings({ novelDialogueMode })} />
                                         <DramaSoundField value={settings.soundMode || "as_written"} supported={videoOption?.generateAudio} onChange={(soundMode) => setSettings({ soundMode })} />
                                     </div>
+                                    <ChibiInnerVoiceField value={!!settings.chibiInnerVoice} onChange={setChibiInnerVoice} />
                                     <WorldNotesField value={settings.worldNotes || ""} extracted={production.extractedWorld} onChange={setWorldNotes} />
                                 </section>
                             </div>

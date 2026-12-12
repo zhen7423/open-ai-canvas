@@ -1258,7 +1258,7 @@ install 的 Base URL、协议、能力和成本全部从服务端快照读取，
 
 ## 短剧自动制作
 
-制作设置支持 `novelDialogueMode`（`verbatim` 或 `adapted`）、文字步骤 `planSkill`、作者世界设定 `worldNotes` 和视频声音 `soundMode`。`on_set` 请求同期人声与环境声，`as_written` 按导演稿处理配乐，`silent` 请求静音。新作品默认 `on_set`。`videoContinuity` 可选 `scene_tail`、`tail_frame` 或 `parallel`，新作品默认同场续接 `scene_tail`。已有作品缺省的衔接和声音分别按逐段尾帧与导演稿处理。
+制作设置支持 `novelDialogueMode`（`verbatim` 或 `adapted`）、文字步骤 `planSkill`、作者世界设定 `worldNotes` 和视频声音 `soundMode`。`on_set` 请求同期人声与环境声，`as_written` 按导演稿处理配乐，`silent` 请求静音。新作品默认 `on_set`。`videoContinuity` 可选 `scene_tail`、`tail_frame` 或 `parallel`，新作品默认同场续接 `scene_tail`。已有作品缺省的衔接和声音分别按逐段尾帧与导演稿处理。`chibiInnerVoice` 为布尔开关，开启后圣经、分镜与补全三步的提示词各多一行 Q 版心声化身说明，要求为主要角色各建一条「本体标准名·Q版」条目并由它出镜说心声；缺省关闭，旧作品读不到该键即为关。设置方案导出导入同样携带该键，旧方案套用时沿用作品当前值。
 
 `production.extractedWorld` 返回从作品圣经提取的世界设定。单集详情在有取材范围的章节引用上返回 `chapters[].sourceExcerpt`，主动重访原文时另附 `chapters[].revisitReason`。剧情段 `request.header` 包含提交用的声音、世界及素材说明，`request.reviewNotes` 返回按本段分镜和生效正文定位的审片提示。视频模型目录的 `videoDuration` 给出可选请求秒档。
 

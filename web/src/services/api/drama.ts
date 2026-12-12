@@ -128,6 +128,8 @@ export type DramaSettings = {
     videoResolution?: string;
     soundMode?: DramaSoundMode;
     worldNotes?: string;
+    /** Q 版心声化身：开启后为主要角色各建一条“角色名·Q 版”条目，心声由它出镜开口说。 */
+    chibiInnerVoice?: boolean;
     reviewMode: DramaReviewMode;
     mediaMode: DramaMediaMode;
     concurrency: number;

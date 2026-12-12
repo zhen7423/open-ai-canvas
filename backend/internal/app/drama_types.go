@@ -228,6 +228,14 @@ func (s DramaSettings) worldDirection(meta dramaBibleMeta) string {
 	return meta.WorldAnchor.Direction()
 }
 
+// chibiFocusNote 开启 Q 版心声化身时在工序简报的“本次任务”末尾提示一句，超预算选章时能保住相关章节。
+func (s DramaSettings) chibiFocusNote() string {
+	if s.ChibiInnerVoice {
+		return "Q版心声化身：启用。"
+	}
+	return ""
+}
+
 func (s DramaSettings) generateAudio(supported bool) bool {
 	return supported && s.SoundMode != production.SoundSilent
 }

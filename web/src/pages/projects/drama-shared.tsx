@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Input, InputNumber, Select } from "antd";
+import { Input, InputNumber, Select, Switch } from "antd";
 import { AlertTriangle } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -62,6 +62,19 @@ export const WorldNotesField = memo(function WorldNotesField({ value, extracted,
         </label>
     );
 });
+
+/** Q 版心声化身的开关：新建页与制作设置共用。 */
+export function ChibiInnerVoiceField({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+    return (
+        <div className="drama-field">
+            <label className="drama-switch-label">
+                <Switch size="small" aria-label="Q 版心声化身" checked={value} onChange={onChange} />
+                Q 版心声化身
+            </label>
+            <small className="drama-editor-note">开启后，资产提取会为主要角色各建一条“角色名·Q 版”条目，心声由 Q 版小人出镜开口说。不需要的角色可在资产表里删除对应条目。</small>
+        </div>
+    );
+}
 
 /** 生成节奏的文案：新建页与设置页共用。 */
 export const MEDIA_MODE_LABEL: Record<DramaMediaMode, { title: string; detail: string }> = {

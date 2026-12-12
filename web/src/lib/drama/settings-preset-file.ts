@@ -61,6 +61,13 @@ function numeric(min: number, max: number, integer = true): Reader<number> {
     };
 }
 
+function bool(): Reader<boolean> {
+    return (input, path) => {
+        if (typeof input !== "boolean") invalid(path, "应为开关值");
+        return input;
+    };
+}
+
 const aspect = oneOf("9:16", "16:9", "1:1", "3:4", "4:3");
 const resolution = optional(oneOf("", "1k", "1.5k", "2k", "4k"));
 const modelFields = fields({ logicalModelId: optional(text()), channelId: optional(text()), modelKey: optional(text()), label: optional(text()), priceLabel: optional(text()) });
@@ -139,6 +146,7 @@ const settingsFields = fields({
     videoContinuity: optionalEnum("tail_frame", "scene_tail", "parallel"),
     soundMode: optionalEnum("on_set", "as_written", "silent"),
     worldNotes: optional(text(1500)),
+    chibiInnerVoice: optional(bool()),
     reviewMode: oneOf("sample", "every", "auto"),
     mediaMode: oneOf("manual", "auto"),
     concurrency: numeric(1, 16),

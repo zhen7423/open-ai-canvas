@@ -82,8 +82,9 @@ func TestDramaSettingsPresetsAccountLibrary(t *testing.T) {
 		Name               string `json:"name"`
 		BudgetMicrocredits int64  `json:"budgetMicrocredits"`
 		Settings           struct {
-			ScriptSkill struct{ Path string }
-			WorldNotes  string
+			ScriptSkill     struct{ Path string }
+			WorldNotes      string
+			ChibiInnerVoice bool
 		} `json:"settings"`
 		UpdatedAt time.Time `json:"updatedAt"`
 		CreatedAt time.Time `json:"createdAt"`
@@ -111,7 +112,7 @@ func TestDramaSettingsPresetsAccountLibrary(t *testing.T) {
 	settings := gin.H{
 		"aspectRatio": base.AspectRatio, "episodeSeconds": base.EpisodeSeconds, "styleName": base.StyleName, "stylePrompt": base.StylePrompt, "language": base.Language,
 		"assets": base.Assets, "storyboard": base.Storyboard, "reviewMode": "every", "mediaMode": "manual", "referenceLimit": 0, "concurrency": 3,
-		"worldNotes": "雪地街巷", "scriptSkill": gin.H{"skillId": "shared-director", "skillName": "导演", "path": "references/storyboard.md"},
+		"worldNotes": "雪地街巷", "chibiInnerVoice": true, "scriptSkill": gin.H{"skillId": "shared-director", "skillName": "导演", "path": "references/storyboard.md"},
 		"models": gin.H{"text": gin.H{"logicalModelId": "another-installation", "priceLabel": "另行核价"}, "image": gin.H{}, "video": gin.H{}},
 	}
 	body := gin.H{"name": "  对白驱动  ", "settings": settings, "budgetMicrocredits": 12500}
@@ -121,7 +122,7 @@ func TestDramaSettingsPresetsAccountLibrary(t *testing.T) {
 	call(http.MethodPost, "", "owner", body, http.StatusConflict)
 	body["name"] = "新版节奏"
 	second := readPreset(call(http.MethodPost, "", "owner", body, http.StatusOK))
-	if first.Name != "对白驱动" || first.BudgetMicrocredits != 12500 || first.Settings.WorldNotes != "雪地街巷" || first.Settings.ScriptSkill.Path != "references/storyboard.md" || first.ID == second.ID {
+	if first.Name != "对白驱动" || first.BudgetMicrocredits != 12500 || first.Settings.WorldNotes != "雪地街巷" || !first.Settings.ChibiInnerVoice || first.Settings.ScriptSkill.Path != "references/storyboard.md" || first.ID == second.ID {
 		t.Fatalf("snapshot changed or replaced: %+v, %+v", first, second)
 	}
 	if records := list("owner"); len(records) != 2 || records[0].ID != second.ID {

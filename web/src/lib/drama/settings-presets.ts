@@ -84,6 +84,7 @@ function summary({ settings, budgetMicrocredits }: DramaSettingsSnapshot) {
             段落衔接: { tail_frame: "逐段尾帧续接", scene_tail: "同场续接", parallel: "并行出片" }[settings.videoContinuity || "tail_frame"],
             视频声音: { on_set: "同期人声与环境声", as_written: "按导演稿安排", silent: "生成静音画面" }[settings.soundMode || "as_written"],
             作品世界锚卡: userText(settings.worldNotes, "从原文提取"),
+            Q版心声化身: settings.chibiInnerVoice ? "启用" : "关闭",
             同时生成数: String(settings.concurrency),
             每段最多参考图: settings.referenceLimit ? `${settings.referenceLimit} 张` : "按模型上限",
             预算上限: formatDramaPresetBudget(budgetMicrocredits),
@@ -96,7 +97,8 @@ const groupLabels: Record<keyof ReturnType<typeof summary>, string> = { storyboa
 export function previewDramaSettingsPreset(current: DramaSettingsSnapshot, preset: DramaSettingsSnapshot, { canEditGrouping }: { canEditGrouping: boolean }): DramaSettingsSnapshot & { groups: Group[]; skipped: string[] } {
     const original = current.settings;
     const incoming = preset.settings;
-    const settings: DramaSettings = { ...incoming, aspectRatio: original.aspectRatio, styleName: original.styleName, stylePrompt: original.stylePrompt, language: original.language, soundMode: incoming.soundMode || original.soundMode };
+    // 没有记录 Q 版心声化身的旧方案沿用作品当前的开关，套用方案不把它悄悄关掉。
+    const settings: DramaSettings = { ...incoming, aspectRatio: original.aspectRatio, styleName: original.styleName, stylePrompt: original.stylePrompt, language: original.language, soundMode: incoming.soundMode || original.soundMode, chibiInnerVoice: incoming.chibiInnerVoice ?? original.chibiInnerVoice };
     const skipped: string[] = [];
     if (original.aspectRatio !== incoming.aspectRatio) skipped.push("作品画幅");
     if (original.styleName !== incoming.styleName || original.stylePrompt !== incoming.stylePrompt) skipped.push("视觉风格");

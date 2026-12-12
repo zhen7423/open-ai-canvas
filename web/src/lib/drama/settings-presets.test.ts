@@ -24,6 +24,7 @@ const portable: Omit<DramaSettingsPreset, "id"> = {
         models: { text: { logicalModelId: "story-v1", label: "文本", priceLabel: "按量" }, image: {}, video: { channelId: "studio", modelKey: "video-v1", label: "视频" } },
         textThinking: { script: "deep" },
         worldNotes: "辽东，早春。",
+        chibiInnerVoice: true,
         mediaMode: "manual",
         reviewMode: "every",
         concurrency: 2,
@@ -58,6 +59,7 @@ test("import rejects wrong versions, unexpected project/provider data and malfor
         { settings: { ...portable.settings, models: { ...portable.settings.models, video: { channelId: "incomplete" } } } },
         { settings: { ...portable.settings, scriptSkill: { ...portable.settings.scriptSkill, path: "../other-package.md" } } },
         { settings: { ...portable.settings, worldNotes: null } },
+        { settings: { ...portable.settings, chibiInnerVoice: "yes" } },
         { budgetMicrocredits: -1 },
         { budgetMicrocredits: Number.MAX_SAFE_INTEGER + 1 },
     ])
@@ -126,5 +128,26 @@ test("an older preset inherits the work's sound mode even when other settings ch
     assert.deepEqual(
         explicit.groups.flatMap((group) => group.changes.map(({ label }) => label)),
         ["单集时长", "视频声音"],
+    );
+});
+
+test("an older preset inherits the work's Q 版心声化身 switch, and an explicit value still applies", () => {
+    const current = structuredClone(portable);
+    current.settings.chibiInnerVoice = true;
+    const older = structuredClone(portable);
+    delete older.settings.chibiInnerVoice;
+    older.settings.episodeSeconds = 90;
+    const inherited = previewDramaSettingsPreset(current, older, { canEditGrouping: true });
+    assert.equal(inherited.settings.chibiInnerVoice, true);
+    assert.deepEqual(
+        inherited.groups.flatMap((group) => group.changes.map(({ label }) => label)),
+        ["单集时长"],
+    );
+    older.settings.chibiInnerVoice = false;
+    const explicit = previewDramaSettingsPreset(current, older, { canEditGrouping: true });
+    assert.equal(explicit.settings.chibiInnerVoice, false);
+    assert.deepEqual(
+        explicit.groups.flatMap((group) => group.changes.map(({ label }) => label)),
+        ["单集时长", "Q版心声化身"],
     );
 });

@@ -43,7 +43,7 @@ import { EpisodeGroupField, formatCount, formatCredits, MEDIA_MODE_LABEL, NovelD
 import { AssetSchemePicker, defaultAssetSettings, useAssetSchemes } from "./asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "./drama-model-picker";
 import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField } from "./step-settings";
-import { DramaSoundField, WorldNotesField } from "./drama-shared";
+import { ChibiInnerVoiceField, DramaSoundField, WorldNotesField } from "./drama-shared";
 import { EpisodeDurationInput, StoryboardRules } from "./storyboard-rules";
 import { DramaStylePicker } from "./style-picker";
 import { ChapterPickList } from "./chapter-pick-list";
@@ -146,6 +146,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
     const [videoContinuity, setVideoContinuity] = useState<DramaVideoContinuity>(initial.videoContinuity ?? "scene_tail");
     const [soundMode, setSoundMode] = useState<DramaSoundMode>(initial.soundMode ?? "as_written");
     const [worldNotes, setWorldNotes] = useState(draft?.settings.worldNotes ?? "");
+    const [chibiInnerVoice, setChibiInnerVoice] = useState(draft?.settings.chibiInnerVoice ?? false);
     const [storyboard, setStoryboard] = useState<DramaStoryboardSettings>(initial.storyboard);
     const [promptSkill, setPromptSkill] = useState<DramaSkillRef | undefined>(canUseSkills ? initial.promptSkill : undefined);
     const [bibleSkill, setBibleSkill] = useState<DramaSkillRef | undefined>(canUseSkills ? initial.bibleSkill : undefined);
@@ -198,6 +199,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
         videoContinuity,
         soundMode,
         worldNotes,
+        chibiInnerVoice,
         storyboard,
         promptSkill,
         bibleSkill,
@@ -699,6 +701,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
                             </label>
                         </div>
                         <div>
+                            <ChibiInnerVoiceField value={chibiInnerVoice} onChange={setChibiInnerVoice} />
                             <WorldNotesField value={worldNotes} onChange={setWorldNotes} />
                             <DramaSoundField value={soundMode} onChange={setSoundMode} supported={videoOption?.generateAudio} />
                             <div className="drama-option-label">段落衔接</div>

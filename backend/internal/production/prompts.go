@@ -32,6 +32,8 @@ type Settings struct {
 	Assets AssetSettings `json:"assets"`
 	// Storyboard 是分镜规则：镜头时长、节奏与转场。
 	Storyboard StoryboardSettings `json:"storyboard"`
+	// ChibiInnerVoice 开启后为主要角色各建一条“标准名·Q版”的心声化身：心声由它出镜开口，不是独立角色。
+	ChibiInnerVoice bool `json:"chibiInnerVoice,omitempty"`
 }
 
 // MaxEpisodeSeconds 是单集时长上限（20 分钟）；更长的内容应拆成多集。
@@ -105,6 +107,18 @@ func WritingSkillReferenceText(content string) string {
 
 const assetEvidenceRule = "画风只决定表现媒介、材质、色彩与光线。地点、时代、服饰与道具以原文和已确认设定为准。唯一例外：写作技能中平台合规要求的设定改写（如学段上移：高中→大学、大学→考研）优先于原文，名称、年龄、服装、场景与相关剧情按改写后的设定成套执行，不得保留原文旧设定。原文没写清外貌或环境时，appearance 必须留空，不要凭名字或身份编造。"
 
+// ChibiInnerVoiceLine 是开启 Q 版心声化身后写在作品事实之后的一行说明；未开启时为空，提示词与以前逐字相同。
+// forScript 区分分镜工序（角色表里已有条目，决定谁能用 Q 版开口）与资产工序（决定要不要建条目）。
+func ChibiInnerVoiceLine(enabled, forScript bool) string {
+	if !enabled {
+		return ""
+	}
+	if forScript {
+		return "Q版心声化身：启用。角色表中“角色名·Q版”是对应角色的心声化身，可作其心声的 speaker 并同时列入 characters；角色表没有对应条目的角色不启用。\n"
+	}
+	return "Q版心声化身：启用。为主要角色各建一条名字为“本体标准名·Q版”的独立角色条目，只用于出镜说心声，不是独立角色。\n"
+}
+
 // BibleSystemPrompt 约束全书设定建档的输出结构。
 func BibleSystemPrompt() string {
 	return "你是资深短剧总编剧与美术指导。你阅读网络小说，为改编短剧建立“作品圣经”。" + jsonOnly
@@ -121,7 +135,9 @@ func writingSkillBlock(skill *WritingSkill, usage string) string {
 func BiblePrompt(title string, settings Settings, chapters []Chapter, maxChars int, skill *WritingSkill) string {
 	settings = settings.Normalized()
 	var b strings.Builder
-	fmt.Fprintf(&b, "作品：%s\n画幅：%s\n视觉风格：%s\n对白语言：%s\n章节总数：%d\n\n", title, settings.AspectRatio, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), settings.Language, len(chapters))
+	fmt.Fprintf(&b, "作品：%s\n画幅：%s\n视觉风格：%s\n对白语言：%s\n章节总数：%d\n", title, settings.AspectRatio, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), settings.Language, len(chapters))
+	b.WriteString(ChibiInnerVoiceLine(settings.ChibiInnerVoice, false))
+	b.WriteString("\n")
 	b.WriteString(writingSkillBlock(skill, structuredSkillUsage))
 	b.WriteString("请输出：\n")
 	b.WriteString(`{"logline":"一句话卖点","tone":"整体基调","visualRules":"统一的色调与光线","eraAnchor":"原文可确定的年代、地域、技术与器物材质","forbiddenElements":[],"allowedExceptions":[],` +
@@ -206,7 +222,9 @@ type LateAsset struct {
 func LateAssetPrompt(title string, settings Settings, assets []LateAsset, chapters []Chapter, shotSummary string, skill *WritingSkill) string {
 	settings = settings.Normalized()
 	var b strings.Builder
-	fmt.Fprintf(&b, "作品：%s\n画幅：%s\n视觉风格：%s\n对白语言：%s\n\n", title, settings.AspectRatio, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), settings.Language)
+	fmt.Fprintf(&b, "作品：%s\n画幅：%s\n视觉风格：%s\n对白语言：%s\n", title, settings.AspectRatio, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), settings.Language)
+	b.WriteString(ChibiInnerVoiceLine(settings.ChibiInnerVoice, false))
+	b.WriteString("\n")
 	b.WriteString(writingSkillBlock(skill, structuredSkillUsage))
 	b.WriteString("只为名单中的新角色、道具和场景补全设定，依据【本集原文】和【本集分镜】提取。" + assetEvidenceRule + "已有设定保持原样。\n")
 	b.WriteString("输出与作品圣经相同字段：\n")
@@ -345,6 +363,7 @@ func ScriptPrompt(ctx ScriptContext) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "作品：%s\n第 %d 集《%s》\n画幅：%s · 单集约 %d 秒 · 对白语言：%s\n视觉风格：%s\n画面规则：%s\n\n", ctx.Title, ctx.EpisodeNumber, ctx.EpisodeTitle, settings.AspectRatio, settings.EpisodeSeconds, settings.Language, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), firstNonEmpty(RenderStylePrompt(ctx.VisualRules), "保持全剧统一"))
 	fmt.Fprintf(&b, "本集大纲：%s\n开场钩子：%s\n结尾悬念：%s\n\n", firstNonEmpty(ctx.Synopsis, "以原文为准"), firstNonEmpty(ctx.Hook, "以原文为准"), firstNonEmpty(ctx.Cliffhanger, "以原文为准"))
+	b.WriteString(ChibiInnerVoiceLine(settings.ChibiInnerVoice, true))
 	b.WriteString(writingSkillBlock(ctx.Skill, structuredSkillUsage))
 	if ctx.WorldDirection != "" {
 		b.WriteString("【作品世界锚卡】\n" + ctx.WorldDirection + "\n")

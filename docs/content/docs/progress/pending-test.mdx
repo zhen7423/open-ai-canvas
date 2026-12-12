@@ -5,6 +5,16 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## Q 版心声化身开关（作品设置 `chibiInnerVoice`）
+
+新增布尔开关，缺省关闭，旧作品读不到该键即为关，不改表结构、不需要迁移。开启后圣经、分镜与补全三步的提示词在作品事实之后各多一行说明：圣经与补全要求「为主要角色各建一条名字为『本体标准名·Q版』的独立角色条目，只用于出镜说心声，不是独立角色」；分镜说明「角色表中『角色名·Q版』是对应角色的心声化身，可作其心声的 speaker 并同时列入 characters；角色表没有对应条目的角色不启用」。三步的工序简报（`method.focus`）末尾同时追加「Q版心声化身：启用。」，超预算按标题选章时能保住相关章节。代码位置：`backend/internal/production/prompts.go`（`Settings.ChibiInnerVoice`、`ChibiInnerVoiceLine`）、`backend/internal/app/drama_types.go`（`chibiFocusNote`）、`drama_orchestrator.go` 与 `drama_late_assets.go` 的 focus 拼装；前端 `web/src/pages/projects/drama-shared.tsx` 的 `ChibiInnerVoiceField` 由新建页与制作设置共用，设置方案导出导入白名单见 `web/src/lib/drama/settings-preset-file.ts`。
+
+- [ ] 浏览器验收：新建页「作品世界锚卡」上方出现「Q 版心声化身」开关；已有作品在制作设置「对白、声音与世界观」卡片里可随时开关；开启后跑资产提取，角色表出现主要角色的「角色名·Q版」条目（别名为空、造型为空、头身比写在外观首句），分镜里该条目作 speaker 且同时列入出场角色，段视频里 Q 版小人口型同步、本体闭嘴。
+- [ ] 关闭开关重跑，提示词与开启前逐字相同，不再新建 Q 版条目；要排除个别角色时在资产表删除对应 Q 版条目即可，无需逐角色勾选。
+- [ ] 设置方案：导出含该开关的方案再导入，值保持；套用不含该键的旧方案时沿用作品当前值，不被悄悄关掉；方案摘要显示「Q版心声化身：启用/关闭」。
+- 已跑：`go build ./...` 通过；`go test ./internal/production -run 'Chibi|Drama' -count=1` 通过（含 `TestChibiInnerVoiceLineOnlyWhenEnabled`、`TestChibiInnerVoiceReachesAssetAndScriptPrompts`）；`go test ./internal/app -run 'Chibi|Drama' -count=1` 中 Q 版用例 `TestDramaChibiInnerVoiceReachesBibleAndScriptTasks` 通过；`go test ./internal/handler -run 'DramaSettingsPreset' -count=1` 通过（8.4s，含设置方案带 `chibiInnerVoice` 的导出导入与旧方案沿用当前值）；本次改动的四个 Go 文件 `gofmt -l` 零命中。
+- 本地未覆盖：`internal/app` 的 `TestDramaPausedKeepsRecoverableCastImageJob` 在本机报临时目录 `Access is denied`（与本次改动无关）；整包 `internal/handler` 因支付插件用例 `TestPaymentOrdersHTTPScopesAndPaginates` 读插件包超时，只能定向跑 `-run DramaSettingsPreset`；本机 bun 不可用，前端 `typecheck`、`bun test src/lib/drama` 与 prettier 门禁未执行，需在有工具链的环境或 CI 补跑。
+
 ## 沧元 Seedance 2.5 TE 分辨率 720P/1080P/4K 误拒
 
 现象：画布选 1080P（或 4K）提交沧元 Seedance 视频，任务创建阶段即失败，`reason` 为 `request_not_sent`，错误信息「沧元 Seedance 分辨率只支持 720P / 1080P / 4K」，请求根本没发到上游。
