@@ -24,8 +24,11 @@ const gte = (left, right) => ({ $gte: [left, right] });
 const lt = (left, right) => ({ $lt: [left, right] });
 const lte = (left, right) => ({ $lte: [left, right] });
 const and = (...values) => ({ $and: values });
+const or = (...values) => ({ $or: values });
+const not = (value) => ({ $not: value });
 const len = (value) => ({ $len: value });
 const lower = (value) => ({ $lower: value });
+const upper = (value) => ({ $upper: value });
 const trim = (value) => ({ $trim: value });
 const toFloat = (value) => ({ $toFloat: value });
 const toInt = (value) => ({ $toInt: value });
@@ -101,6 +104,78 @@ add(klingV4Spec({ ref, omit, coalesce, addNumbers, multiply, map, filter, eq, ne
 add(manchuangSeedanceSpec({ ref, omit, coalesce, map, filter, eq, gt, len, trim, sorted, bearer, jsonCreate, asyncResponse }));
 add(videoOrderSpec({ ref, omit, coalesce, map, filter, eq, gt, gte, lte, and, len, trim, conditional, sorted, bearer, jsonCreate }));
 add(naonaoVideoSpec({ ref, omit, coalesce, map, filter, eq, gt, lte, len, conditional, sorted, bearer, jsonCreate, asyncResponse }));
+
+{
+  // 沧元算力 /v1/videos（Seedance 直连接口）：模型名透传，字段只发文档列出的白名单。
+  const output = (field) => ref(`request.output.${field}`);
+  const ratioSource = coalesce(omit(output("aspectRatio")), omit(ref("request.aspectRatio")), omit(ref("request.extra.aspect_ratio")), "");
+  const resolutionSource = coalesce(omit(output("resolution")), omit(ref("request.resolution")), omit(ref("request.extra.resolution")), "720P");
+  // 宿主按模型能力配置下发小写档位（720p/1080p/4k），上游只认大写；校验与发送都先对同一个 coalesce 结果做大小写归一。
+  const normalizedResolution = lower(trim(resolutionSource));
+  const images = sorted(ref("request.images"));
+  const videos = sorted(ref("request.videos"));
+  const audios = sorted(ref("request.audios"));
+  const media = ref("$media");
+  const allowedRoles = ["reference_image", "reference_video", "reference_audio", "reference_voice"];
+  const durationSource = toInt(coalesce(omit(output("duration")), omit(ref("request.duration")), 0));
+  // 时长缺省交给上游默认（文档推荐 5 秒）；只在显式填写时校验 5–30。
+  const hasDuration = gt(durationSource, 0);
+  const trimmedSource = (path) => lower(trim(ref(path)));
+  const urls = (items) => conditional(gt(len(items), 0), map(sorted(items), "item", ref("item.url")));
+  const allMatch = (items, condition) => eq(len(filter(items, "item", condition)), len(items));
+
+  add({
+    id: "cangyuan-seedance-te", providerId: "cangyuan-seedance-te", name: "沧元 Seedance 2.5 TE", vendor: "沧元算力",
+    capability: "video", version: "1.1.0", baseUrl: "https://direct-api.cangyuansuanli.cn", auth: bearer,
+    requiresPublicMediaUrls: true,
+    description: "通过沧元算力 /v1/videos 接口按条生成 Seedance 视频，支持模型名透传、5–30 秒与 720P/1080P/4K 多档分辨率。",
+    readmeIntro: "在渠道里选择「沧元 Seedance 2.5 TE」，填写沧元算力 API Key，并把渠道模型填成上游真实模型名（默认 `seedance-2.5-TE`，其他模型名同样会原样透传，不做白名单校验）。按条计费，文档参考价：720P ¥3.8、1080P ¥14.8、4K ¥19.8，时长 5–30 秒。参考素材只接受参考图 / 参考视频 / 参考音频，不支持首尾帧；1080P 与 4K 一般只允许 1:1、16:9、9:16。成人向提示词会被上游直接拒绝，请在提示词侧规避。",
+    params: [
+      ["model", "string", true, "model（透传渠道模型名，默认 seedance-2.5-TE）", "渠道中确认的上游模型 ID，插件按请求原样发送；宿主会把模型 ID 统一转小写，请使用上游可接受的小写形式。"],
+      ["prompt", "string", true, "prompt", "视频提示词。"],
+      ["aspectRatio", "string", false, "aspect_ratio", "本次生成的画幅，1080P 与 4K 只允许 1:1 / 16:9 / 9:16。"],
+      ["duration", "integer", false, "duration", "本次生成的时长（秒），5–30。"],
+      ["resolution", "string", false, "resolution", "本次生成的分辨率：720P / 1080P / 4K。"],
+      ["images", "media[]", false, "reference_image_urls", "参考图公网 HTTPS 直链，按顺序编号，最多 30 张。"],
+      ["videos", "media[]", false, "reference_videos", "参考视频公网 HTTPS 直链，最多 10 段。"],
+      ["audios", "media[]", false, "reference_audios", "参考音频公网 HTTPS 直链，最多 10 段。"],
+      ["providerOptions", "object", false, "同上字段的可选覆盖", "插件命名空间内的厂商扩展字段。"]
+    ],
+    videoReferences: { layout: "legacy-reference-image-urls", token: "参考图{n}", dramaTailFrame: "reference-image" },
+    validations: [
+      { assert: gt(len(trimmedSource("request.model")), 0), message: "请填写沧元 Seedance 渠道的上游模型名" },
+      { assert: gt(len(trim(ref("request.prompt"))), 0), message: "请填写沧元 Seedance 视频提示词" },
+      { assert: allMatch(media, { $in: [ref("item.role"), allowedRoles] }), message: "沧元 Seedance 只接受参考图 / 参考视频 / 参考音频，不支持首帧或尾帧" },
+      { assert: lte(len(images), 30), message: "沧元 Seedance 最多接收 30 张参考图" },
+      { assert: lte(len(videos), 10), message: "沧元 Seedance 最多接收 10 段参考视频" },
+      { assert: lte(len(audios), 10), message: "沧元 Seedance 最多接收 10 段参考音频" },
+      { assert: allMatch(media, { $publicHttpsUrl: ref("item.url") }), message: "沧元参考素材须使用公网 HTTPS 文件直链" },
+      { assert: or(not(hasDuration), and(gte(durationSource, 5), lte(durationSource, 30))), message: "沧元 Seedance 时长须在 5–30 秒之间" },
+      { assert: { $in: [normalizedResolution, ["720p", "1080p", "4k"]] }, message: "沧元 Seedance 分辨率只支持 720P / 1080P / 4K" },
+      { assert: or({ $in: [ratioSource, [""]] }, eq(normalizedResolution, "720p"), { $in: [ratioSource, ["1:1", "16:9", "9:16"]] }), message: "沧元 Seedance 的 1080P 与 4K 只允许 1:1 / 16:9 / 9:16 画幅" }
+    ],
+    create: jsonCreate("/v1/videos", {
+      model: omit(trimmedSource("request.model")),
+      prompt: ref("request.prompt"),
+      aspect_ratio: omit(ratioSource),
+      duration: conditional(hasDuration, durationSource),
+      resolution: omit(upper(trim(resolutionSource))),
+      reference_image_urls: urls(images),
+      reference_videos: urls(videos),
+      reference_audios: urls(audios)
+    }),
+    poll: { method: "GET", path: "/v1/videos/{{taskId}}", intervalSeconds: 5 },
+    response: asyncResponse("video", {
+      taskId: coalesce(ref("response.id"), ref("response.task_id"), ref("response.taskId"), ref("response.data.id"), ref("taskId")),
+      status: coalesce(ref("response.status"), ref("response.state"), ref("response.data.status"), "pending"),
+      message: coalesce(ref("response.error.message"), ref("response.message"), ref("response.fail_reason")),
+      videos: coalesce(ref("response.video_url"), ref("response.data.video_url"), ref("response.result_url"), ref("response.output.url"), ref("response.data.output.url")),
+      errorPaths: ["error.code", "error.message"],
+      resultEphemeral: true
+    }),
+    notes: "创建只发送文档列出的字段：model 透传渠道里配置的上游模型名（宿主已把模型 ID 转小写，留空即不发送），可选 aspect_ratio、duration、resolution，以及 reference_image_urls / reference_videos / reference_audios 三组公网 HTTPS 直链。参考素材按 order 排序后依次发送，提示词里的「参考图N」与图片顺序一致。插件不会发送上游未列出的字段，也不接首尾帧：1080P 与 4K 仅接受 1:1、16:9、9:16；720P 放宽到 21:9、4:3、3:4 等推荐画幅。上游对血腥、色情等违规内容拦截严格。宿主创建后每 5 秒轮询 `GET /v1/videos/{task_id}` 并根据 data.status 判定成功、失败或继续等待。"
+  });
+}
 
 add({
   id: "openai-images", providerId: "openai-image", name: "OpenAI Images", vendor: "OpenAI", capability: "image",

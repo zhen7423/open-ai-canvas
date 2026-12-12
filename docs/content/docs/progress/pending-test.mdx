@@ -5,6 +5,25 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 沧元 Seedance 2.5 TE 分辨率 720P/1080P/4K 误拒
+
+现象：画布选 1080P（或 4K）提交沧元 Seedance 视频，任务创建阶段即失败，`reason` 为 `request_not_sent`，错误信息「沧元 Seedance 分辨率只支持 720P / 1080P / 4K」，请求根本没发到上游。
+
+根因两条，都在宿主与插件的大小写契约上：① 插件 `create.validations` 把分辨率原样比对 `720p` / `1080p` / `4k` 白名单，而宿主 `videoResolutionNameRequest`（`backend/internal/app/provider_video_options.go`）下发的档位取自模型能力配置，通用兜底是 `480p/720p/1080p/1440p/2160p`，画布常传 `1080P` / `4K` 这类大写或 `2160p` 写法，插件直接判非法；② `cangyuan-seedance-te` 此前没有 `video_model_presets.json` 条目，宿主按通用视频档位给出 480p、1440p、2160p 与 4:3、21:9 等上游必然拒绝的组合。
+
+修复：插件校验改用 `$lower($trim($coalesce(…, "720P")))` 归一后比对 `720p` / `1080p` / `4k`；`create.body.resolution` 对同一段 `$coalesce` 结果套 `$upper($trim(...))`，保证发给上游的始终是 `720P` / `1080P` / `4K`。宿主表达式求值器（`backend/internal/protocol/expression.go`）会先递归求值操作数，`$lower`/`$upper`/`$trim` 可以直接包住 `$coalesce` 的结果；关键是归一必须包在 `$coalesce` 整体外面，且校验与请求体共用同一段表达式，不要两处各写一份白名单。生成器 `plugin-packages/generate-catalog.mjs` 已同步这段归一，重跑生成器不会再退回旧表达式；`cangyuan_seedance_test.go` 补了小写档位用例（`720p`/`1080p`/`4k` 与 `1080p`+4:3 拒绝）。宿主侧新增 `cangyuan-seedance-te` 预设：分辨率 `720p/1080p/4k`、默认 `720p`、画幅 `16:9/9:16/1:1`、时长 5–30 秒。
+
+- [ ] 浏览器验收：沧元 Seedance 渠道节点分别选 720P、1080P、4K 提交，任务不再出现 `request_not_sent`，上游请求体 `resolution` 为大写档位；分辨率下拉只出现三档，画幅只出现 16:9 / 9:16 / 1:1，时长滑杆 5–30 秒。
+- [ ] 已安装旧插件的环境需重新导入 `cangyuan-seedance-te.yingce-plugin`（新 SHA-256 见「官方视频模型与插件版本」），否则插件侧归一不生效。
+- 已跑：`go test ./internal/protocol/ -count=1`（含 `TestCangyuanSeedance*` 与 `TestCangyuanMidjourney*`）通过；`go build ./...`、`go vet ./internal/app/` 通过；`DefaultModelCapabilityConfigForModel("cangyuan-seedance-te", …)` 实测返回 `[720p 1080p 4k]` / 默认 `720p`，`videoResolutionNameRequest` 对 `4K`→`4k`、`1080P`→`1080p`、`480p`→拒绝。
+- 本地未覆盖：`go test ./internal/app/ -run 'Capability|Preset|VideoOptions'` 中 `TestAdminCreateRedeemBatchAllowedCapability` 在本机报 `Access is denied`（临时目录权限，与本次改动无关）；插件包未在真实渠道上调上游验证。
+
+## 片场镜头编辑补「运动」输入框
+
+剧情段弹窗与剧本视图共用的镜头编辑表单 `ShotEditor`（`web/src/pages/projects/studio/segment-dialog.tsx`）此前只渲染台词、说话人、时长、景别、运镜、转场、动作、起幅画面，展示态的「运动」行（`shot.videoPrompt`）没有对应输入框。后端 `prepareDramaShotUpdate`（`backend/internal/app/drama_actions.go`）与前端 `DramaShotPatch` 本就支持 `videoPrompt`，属表单漏渲染。已在「动作」后补 `FieldText label="运动"`，失焦保存走 `onPatch({ videoPrompt })`，两处复用点同时生效。
+
+- [ ] 浏览器验收：弹窗与剧本视图编辑态出现「运动」输入框，修改失焦保存成功、清空可删除；按既有联动 `dramaShotPromptEdit` 段提示词进入待核对，与改动作/画面一致。本次不涉及后端与数据迁移。
+
 ## 部署上游 v1.9.2（2026-12-07，LAN 栈，合并提交 `477d0fcd`）
 
 - 合并：`git merge --no-ff upstream/main` 合入上游 2 个提交（tip `ff1211f7`「fix(*): 短剧片场与调度 - 保留付费视频结果并解除过严生成门禁」，`VERSION` 抬到 v1.9.2，tip 提交 18 文件 +465/−70），**零冲突**。与本分支改动重叠的 5 个文件（`CHANGELOG.md`、`backend/internal/production/episode_timing.go`、`backend/internal/production/episode_timing_test.go`、`backend/internal/production/timing.go`、`docs/content/docs/backend/http-api.mdx`）逐项核对为叠加合入：合并结果相对本分支合入前仍含上游新增（CHANGELOG +12 行、`episode_timing.go` +17/−2、`timing.go` +2/−2、`http-api.mdx` +2/−2），本分支在这些文件里的改动未被回退。
@@ -7064,3 +7083,10 @@ URL 使用归属校验后的资源访问地址，本地存储也可签发厂商�
 - 已修复：脚本加载失败或十秒内无响应时显示重试入口，重试重建失败的脚本节点；验证过期、出错与超时均清除旧令牌。容器跨越 300px 宽度时切换 compact／flexible 实例，忽略旧实例及卸载后的回调。
 - 自动化回归使用真实组件与受控脚本事件，不连接 Cloudflare、不消耗真实验证凭据。
 - [ ] 真实站点密钥下复核加载失败、重新验证、320px／390px 与桌面宽度切换；Safari、Firefox 和手机真机待验收。
+
+## 待用户验证：沧元 Seedance 2.5 TE 视频协议
+
+- 已实现：plugin-packages/cangyuan-seedance-te / cangyuan-seedance-te.yingce-plugin（1.1.0），对接沧元算力直连 POST /v1/videos + GET /v1/videos/{task_id}。model 按渠道模型名透传并统一转小写（默认 `seedance-2.5-TE` → `seedance-2.5-te`），不做模型名白名单；只发 prompt / aspect_ratio / duration / resolution / reference_image_urls / reference_videos / reference_audios。校验：模型名、提示词非空、角色只允许参考图/参考视频/参考音频（首尾帧直接拒绝）、30 图 10 视频 10 音频上限、公网 HTTPS 直链、时长 5–30、分辨率 720P/1080P/4K、1080P 与 4K 只允许 1:1 / 16:9 / 9:16。`videoReferences` 用 `legacy-reference-image-urls` 读 `reference_image_urls` 数组，提示词「参考图N」按 order 对应。
+- 已验证：go test ./internal/protocol（整包通过，含新增 TestCangyuanSeedanceCreateRequests / ReferenceRequests / RejectsInvalidRequests / AsyncLifecycle 与 TestOfficialProtocolPackagesAreSelfContainedDeclarativePlugins 官方目录回归）。
+- 未验证：没有对沧元真实接口发起任何计费请求，真实返回包络（data.status、data.video_url、错误结构）只按文档兜底，需管理员首次真实生成确认；docs/content/docs/backend/official-video-protocols.mdx 已补接入说明。
+- 待实测：上游是否区分模型名大小写（宿主固定下发小写 `seedance-2.5-te`）；1.1.0 包导入后新建渠道的首条任务是否按大写档位发出 `resolution`。

@@ -196,5 +196,16 @@
       "generateAudio":{"supported":false,"default":false},"watermark":{"supported":false,"default":false},
       "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video"],"defaultOperation":"text_to_video"
     }
+  },
+  {
+    "provider": "cangyuan-seedance-te", "models": ["*"],
+    "video": {
+      "references":{"promptMaxChars":8000,"minImages":0,"maxImages":30,"maxImageBytes":31457280,"maxVideos":10,"maxVideoBytes":209715200,"maxTotalVideoDurationSeconds":30,"maxAudios":10,"maxAudioBytes":15728640,"maxTotalAudioDurationSeconds":30},
+      "duration":{"selection":"range","min":5,"max":30,"step":1,"default":5},
+      "ratios":["16:9","9:16","1:1"],"defaultRatio":"16:9",
+      "resolutions":["720p","1080p","4k"],"defaultResolution":"720p",
+      "generateAudio":{"supported":false,"default":false},"watermark":{"supported":false,"default":false},
+      "operations":["text_to_video","image_to_video","reference_to_video","audio_to_video"],"defaultOperation":"text_to_video"
+    }
   }
 ]
