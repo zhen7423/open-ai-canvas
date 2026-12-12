@@ -176,3 +176,26 @@ func (r *dramaRun) createSkillReadingTask(job *model.DramaJob, method dramaWriti
 	}
 	return task, err
 }
+
+// dramaScriptOutputBudget 估算分镜正文可用的输出 token：模型输出上限减去本步思考预留。
+// 思考预留按思考档位比例保守估计，避免正文+思考超过上限导致整集分镜被截断。返回 0 表示无法解析预算。
+func (r *dramaRun) dramaScriptOutputBudget(choice DramaModelChoice) int {
+	budget := r.s.cloudAgentContextBudgetForRequest(CloudAgentRequest{LogicalModelID: choice.LogicalModelID, ChannelID: choice.ChannelID, ChannelModelKey: choice.ModelKey})
+	if budget.MaxOutputTokens <= 0 {
+		return 0
+	}
+	safe := budget.MaxOutputTokens - dramaThinkingReserve(r.settings.TextThinking.levelFor(DramaStepScript), budget.MaxOutputTokens)
+	return max(1024, safe)
+}
+
+// dramaThinkingReserve 按思考档位比例估算思考占用的输出 token；off 不预留，未知/auto 按 medium 保守估计。
+func dramaThinkingReserve(level string, maxOutput int) int {
+	if level == ThinkingLevelOff {
+		return 0
+	}
+	ratio := thinkingBudgetRatios[level]
+	if ratio == 0 {
+		ratio = thinkingBudgetRatios[ThinkingLevelMedium]
+	}
+	return max(thinkingBudgetFloor, int(float64(maxOutput)*ratio))
+}

@@ -78,7 +78,7 @@ func (r *dramaRun) submitCastExtract(job *model.DramaJob, reading *dramaSkillRea
 	if err != nil {
 		return nil, false, err
 	}
-	method.focus = fmt.Sprintf("补全第 %d 集《%s》中 %d 项新增资产的外观。%s%s", episode.Number, episode.Title, len(assets), dramaSkillExcerpt(episode.Synopsis), r.settings.chibiFocusNote())
+	method.focus = fmt.Sprintf("补全第 %d 集《%s》中 %d 项新增资产的外观。%s%s", episode.Number, episode.Title, len(assets), dramaSkillExcerpt(episode.Synopsis), r.settings.personalizationFocusNote(false))
 	prompt := production.LateAssetPrompt(r.project.Name, r.settings.Settings, assets, chapters, dramaShotExtractSummary(r, episode.ID), method.promptSkill())
 	if direction := r.settings.worldDirection(r.meta); direction != "" {
 		prompt = "【作品世界锚卡】\n" + direction + "\n" + prompt

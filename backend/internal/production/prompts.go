@@ -33,8 +33,40 @@ type Settings struct {
 	// Storyboard 是分镜规则：镜头时长、节奏与转场。
 	Storyboard StoryboardSettings `json:"storyboard"`
 	// ChibiInnerVoice 开启后为主要角色各建一条“标准名·Q版”的心声化身：心声由它出镜开口，不是独立角色。
+	// 旧作品字段；新作品改用 Personalization.InnerVoiceMode，Normalized 会把两者对齐。
 	ChibiInnerVoice bool `json:"chibiInnerVoice,omitempty"`
+	// Personalization 是短剧个性化开关：账号级默认、作品级覆盖。nil 表示旧作品，按 ChibiInnerVoice 与技能默认回填。
+	Personalization *Personalization `json:"personalization,omitempty"`
 }
+
+// 心声呈现方式：chibi 由“角色名·Q版”化身出镜开口；closed 闭嘴画外音（技能默认）；visual 纯画面不保留出声心声。
+const (
+	InnerVoiceChibi  = "chibi"
+	InnerVoiceClosed = "closed"
+	InnerVoiceVisual = "visual"
+)
+
+// Personalization 是随制作设置下发的短剧个性化开关。AutoDesign 与 DialogueToneTag 默认开启（技能默认行为），
+// 其余默认关闭；前端总是下发完整对象，缺省（nil）时由 Normalized 按旧字段与默认值回填。
+type Personalization struct {
+	InnerVoiceMode     string `json:"innerVoiceMode"`
+	AutoDesign         bool   `json:"autoDesign"`
+	CombatEnhance      bool   `json:"combatEnhance"`
+	ThrillerAtmosphere bool   `json:"thrillerAtmosphere"`
+	DialogueToneTag    bool   `json:"dialogueToneTag"`
+	InsertSceneDouble  bool   `json:"insertSceneDouble"`
+}
+
+// DefaultPersonalization 是技能默认行为：闭嘴画外音、受限设计补全开、台词语气标注开，其余关。
+func DefaultPersonalization() Personalization {
+	return Personalization{InnerVoiceMode: InnerVoiceClosed, AutoDesign: true, DialogueToneTag: true}
+}
+
+// ChibiNameSuffix 是 Q 版心声化身条目的名字后缀（本体标准名·Q版）。
+const ChibiNameSuffix = "·Q版"
+
+// IsChibiName 判断角色名是否是 Q 版心声化身条目。
+func IsChibiName(name string) bool { return strings.HasSuffix(name, ChibiNameSuffix) }
 
 // MaxEpisodeSeconds 是单集时长上限（20 分钟）；更长的内容应拆成多集。
 const MaxEpisodeSeconds = 1200
@@ -90,6 +122,25 @@ func (s Settings) Normalized() Settings {
 	s.StylePrompt = truncateRunes(strings.TrimSpace(s.StylePrompt), 1200)
 	s.StyleName = truncateRunes(strings.TrimSpace(s.StyleName), maxStyleNameRunes)
 	s.Language = truncateRunes(strings.TrimSpace(s.Language), 30)
+	// 个性化：作品级覆盖优先；旧作品只有 ChibiInnerVoice 时映射成心声档位，其余取技能默认。
+	p := DefaultPersonalization()
+	if s.ChibiInnerVoice {
+		p.InnerVoiceMode = InnerVoiceChibi
+	}
+	if s.Personalization != nil {
+		q := *s.Personalization
+		switch q.InnerVoiceMode {
+		case InnerVoiceChibi, InnerVoiceClosed, InnerVoiceVisual:
+			p.InnerVoiceMode = q.InnerVoiceMode
+		}
+		p.AutoDesign = q.AutoDesign
+		p.CombatEnhance = q.CombatEnhance
+		p.ThrillerAtmosphere = q.ThrillerAtmosphere
+		p.DialogueToneTag = q.DialogueToneTag
+		p.InsertSceneDouble = q.InsertSceneDouble
+	}
+	s.Personalization = &p
+	s.ChibiInnerVoice = p.InnerVoiceMode == InnerVoiceChibi
 	return s
 }
 
@@ -105,7 +156,7 @@ func WritingSkillReferenceText(content string) string {
 	return skillReferenceEscaper.Replace(content)
 }
 
-const assetEvidenceRule = "画风只决定表现媒介、材质、色彩与光线。地点、时代、服饰与道具以原文和已确认设定为准。唯一例外：写作技能中平台合规要求的设定改写（如学段上移：高中→大学、大学→考研）优先于原文，名称、年龄、服装、场景与相关剧情按改写后的设定成套执行，不得保留原文旧设定。原文没写清外貌或环境时，appearance 必须留空，不要凭名字或身份编造。"
+const assetEvidenceRule = "画风只决定表现媒介、材质、色彩与光线。地点、时代、服饰与道具以原文和已确认设定为准。唯一例外：写作技能中平台合规要求的设定改写（如学段上移：高中→大学、大学→考研）优先于原文，名称、年龄、服装、场景与相关剧情按改写后的设定成套执行，不得保留原文旧设定。原文没写清道具外形或场景环境时，其 appearance 必须留空，不要凭名字或用途编造；角色 appearance 与 voice 原文未写明时按写作技能的受限设计补全处理，不凭名字、身份或画风臆造。"
 
 // ChibiInnerVoiceLine 是开启 Q 版心声化身后写在作品事实之后的一行说明；未开启时为空，提示词与以前逐字相同。
 // forScript 区分分镜工序（角色表里已有条目，决定谁能用 Q 版开口）与资产工序（决定要不要建条目）。
@@ -117,6 +168,66 @@ func ChibiInnerVoiceLine(enabled, forScript bool) string {
 		return "Q版心声化身：启用。角色表中“角色名·Q版”是对应角色的心声化身，可作其心声的 speaker 并同时列入 characters；角色表没有对应条目的角色不启用。\n"
 	}
 	return "Q版心声化身：启用。为主要角色各建一条名字为“本体标准名·Q版”的独立角色条目，只用于出镜说心声，不是独立角色。\n"
+}
+
+// InnerVoiceLine 按心声呈现方式写一行说明。closed 是技能默认（闭嘴画外音），返回空保持提示词逐字不变；
+// chibi 复用 Q 版心声化身行；visual 要求不保留出声心声。forScript 区分分镜与资产工序。
+func InnerVoiceLine(mode string, forScript bool) string {
+	switch mode {
+	case InnerVoiceChibi:
+		return ChibiInnerVoiceLine(true, forScript)
+	case InnerVoiceVisual:
+		if forScript {
+			return "心声呈现：纯画面。不保留出声心声，心理信息改由对手台词或可见动作承接，不用 Q 版化身开口。\n"
+		}
+		return "心声呈现：纯画面。不为主要角色建 Q 版心声化身条目。\n"
+	}
+	return ""
+}
+
+// AutoDesignLine 关闭角色外观·声线受限设计补全时写一行；开启是技能默认，返回空保持逐字不变。
+func AutoDesignLine(enabled bool) string {
+	if enabled {
+		return ""
+	}
+	return "自动设计补全：关闭。角色 appearance 与 voice 原文未写明时留空，不凭名字、身份或画风编造；道具与场景本就留空。\n"
+}
+
+// CombatEnhanceLine 启用打戏增强时写一行，让动作与打斗场面默认采用打戏专精方法。
+func CombatEnhanceLine(enabled bool) string {
+	if !enabled {
+		return ""
+	}
+	return "打戏增强：启用。动作与打斗场面默认采用写作技能的打戏专精方法：渲染负载护栏、起爆顿收四拍与每镜一人出招。\n"
+}
+
+// ThrillerAtmosphereLine 启用惊悚悬疑氛围时写一行，让恐怖与悬疑场面默认采用惊悚节拍档。
+func ThrillerAtmosphereLine(enabled bool) string {
+	if !enabled {
+		return ""
+	}
+	return "惊悚悬疑氛围：启用。恐怖与悬疑场面默认采用写作技能的惊悚节拍档：慢静悬置、细节异常锚点与“被看”的恐怖点。\n"
+}
+
+// DialogueToneTagLine 关闭台词语气标注时写一行；开启是技能默认两段式，返回空保持逐字不变。
+func DialogueToneTagLine(enabled bool) string {
+	if enabled {
+		return ""
+	}
+	return "台词语气标注：关闭。action 只写画面动作与可见情绪，不追加“｜语气词”半段。\n"
+}
+
+// InsertSceneDoubleLine 启用插入场翻倍额度时写一行，回忆/闪回/梦境等插入场时长额度翻倍。
+func InsertSceneDoubleLine(enabled bool) string {
+	if !enabled {
+		return ""
+	}
+	return "插入场额度：翻倍。回忆、闪回、梦境等插入场的时长额度翻倍。\n"
+}
+
+// personalizationLines 汇总分镜工序要注入的个性化条件行（心声档位在调用处单独按 forScript 注入）。
+func personalizationLines(p Personalization) string {
+	return AutoDesignLine(p.AutoDesign) + CombatEnhanceLine(p.CombatEnhance) + ThrillerAtmosphereLine(p.ThrillerAtmosphere) + DialogueToneTagLine(p.DialogueToneTag) + InsertSceneDoubleLine(p.InsertSceneDouble)
 }
 
 // BibleSystemPrompt 约束全书设定建档的输出结构。
@@ -136,7 +247,8 @@ func BiblePrompt(title string, settings Settings, chapters []Chapter, maxChars i
 	settings = settings.Normalized()
 	var b strings.Builder
 	fmt.Fprintf(&b, "作品：%s\n画幅：%s\n视觉风格：%s\n对白语言：%s\n章节总数：%d\n", title, settings.AspectRatio, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), settings.Language, len(chapters))
-	b.WriteString(ChibiInnerVoiceLine(settings.ChibiInnerVoice, false))
+	b.WriteString(InnerVoiceLine(settings.Personalization.InnerVoiceMode, false))
+	b.WriteString(AutoDesignLine(settings.Personalization.AutoDesign))
 	b.WriteString("\n")
 	b.WriteString(writingSkillBlock(skill, structuredSkillUsage))
 	b.WriteString("请输出：\n")
@@ -223,7 +335,8 @@ func LateAssetPrompt(title string, settings Settings, assets []LateAsset, chapte
 	settings = settings.Normalized()
 	var b strings.Builder
 	fmt.Fprintf(&b, "作品：%s\n画幅：%s\n视觉风格：%s\n对白语言：%s\n", title, settings.AspectRatio, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), settings.Language)
-	b.WriteString(ChibiInnerVoiceLine(settings.ChibiInnerVoice, false))
+	b.WriteString(InnerVoiceLine(settings.Personalization.InnerVoiceMode, false))
+	b.WriteString(AutoDesignLine(settings.Personalization.AutoDesign))
 	b.WriteString("\n")
 	b.WriteString(writingSkillBlock(skill, structuredSkillUsage))
 	b.WriteString("只为名单中的新角色、道具和场景补全设定，依据【本集原文】和【本集分镜】提取。" + assetEvidenceRule + "已有设定保持原样。\n")
@@ -354,16 +467,33 @@ type ScriptContext struct {
 	VideoDurations DurationOptions
 	// Skill 是分镜拆分的写作技能，为空按内置规则。
 	Skill *WritingSkill
+	// OutputBudgetTokens 是分镜正文可用的输出 token 上限（已扣除思考预留）。0 表示未知，不收紧镜数。
+	OutputBudgetTokens int
 }
+
+// scriptShotOutputTokens 是单镜输出的保守 token 估算（约 260 字正文 ×1.5 + JSON 字段与结构开销），
+// 用于按输出预算反推安全镜数，防止整集分镜被上游截断。
+const scriptShotOutputTokens = 500
 
 func ScriptPrompt(ctx ScriptContext) string {
 	settings := ctx.Settings.Normalized()
 	format := NormalizeSourceFormat(ctx.SourceFormat)
 	shotTarget := settings.Storyboard.ShotTarget(settings.EpisodeSeconds)
+	// 输出预算护栏：正文+思考可能超过模型输出上限时，小说改编收紧建议镜数，其余素材类型改为要求每镜紧凑，防整集截断。
+	outputTight := false
+	if ctx.OutputBudgetTokens > 0 {
+		if budgetShots := max(4, ctx.OutputBudgetTokens/scriptShotOutputTokens); budgetShots < shotTarget {
+			outputTight = true
+			if format == SourceNovel {
+				shotTarget = budgetShots
+			}
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "作品：%s\n第 %d 集《%s》\n画幅：%s · 单集约 %d 秒 · 对白语言：%s\n视觉风格：%s\n画面规则：%s\n\n", ctx.Title, ctx.EpisodeNumber, ctx.EpisodeTitle, settings.AspectRatio, settings.EpisodeSeconds, settings.Language, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), firstNonEmpty(RenderStylePrompt(ctx.VisualRules), "保持全剧统一"))
 	fmt.Fprintf(&b, "本集大纲：%s\n开场钩子：%s\n结尾悬念：%s\n\n", firstNonEmpty(ctx.Synopsis, "以原文为准"), firstNonEmpty(ctx.Hook, "以原文为准"), firstNonEmpty(ctx.Cliffhanger, "以原文为准"))
-	b.WriteString(ChibiInnerVoiceLine(settings.ChibiInnerVoice, true))
+	b.WriteString(InnerVoiceLine(settings.Personalization.InnerVoiceMode, true))
+	b.WriteString(personalizationLines(*settings.Personalization))
 	b.WriteString(writingSkillBlock(ctx.Skill, structuredSkillUsage))
 	if ctx.WorldDirection != "" {
 		b.WriteString("【作品世界锚卡】\n" + ctx.WorldDirection + "\n")
@@ -379,6 +509,9 @@ func ScriptPrompt(ctx ScriptContext) string {
 		fmt.Fprintf(&b, "镜头数以完整容纳剧本全部台词为准（参考约 %d 个），输出：\n", shotTarget)
 	default:
 		fmt.Fprintf(&b, "按本集节奏建议最多 %d 镜，拍清关键情节即可，镜数可以更少。请按下列 JSON 格式输出。\n", shotTarget)
+	}
+	if outputTight {
+		b.WriteString("输出预算有限：每镜的 action、imagePrompt、videoPrompt 写得紧凑，只写必要信息，避免整集被截断。\n")
 	}
 	cameras := make([]string, 0, len(cameraMoves))
 	for _, move := range cameraMoves {

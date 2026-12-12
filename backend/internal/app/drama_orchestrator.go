@@ -2137,7 +2137,7 @@ func (r *dramaRun) submitBible(job *model.DramaJob, reading *dramaSkillReading) 
 		return nil, false, err
 	}
 	if len(chapters) > 0 {
-		method.focus = fmt.Sprintf("从《%s》到《%s》共 %d 章提取角色、造型、道具与场景。作品画风《%s》。%s", chapters[0].Title, chapters[len(chapters)-1].Title, len(chapters), r.settings.StyleName, r.settings.chibiFocusNote())
+		method.focus = fmt.Sprintf("从《%s》到《%s》共 %d 章提取角色、造型、道具与场景。作品画风《%s》。%s", chapters[0].Title, chapters[len(chapters)-1].Title, len(chapters), r.settings.StyleName, r.settings.personalizationFocusNote(false))
 	}
 	prompt := production.BiblePrompt(r.project.Name, r.settings.Settings, chapters, dramaBibleSampleRunes, method.promptSkill())
 	if notes := strings.TrimSpace(r.settings.WorldNotes); notes != "" {
@@ -2292,7 +2292,7 @@ func (r *dramaRun) submitScript(job *model.DramaJob, reading *dramaSkillReading)
 	if err != nil {
 		return nil, false, err
 	}
-	method.focus = fmt.Sprintf("第 %d 集《%s》，目标 %d 秒，素材 %s，小说对白模式 %s，镜头节奏 %s、运镜动感 %d/10。%s%s", episode.Number, episode.Title, r.settings.EpisodeSeconds, episode.SourceFormat, payload.NovelDialogueMode, r.settings.Storyboard.Pacing, r.settings.Storyboard.CameraMotion, dramaSkillExcerpt(episode.Synopsis), r.settings.chibiFocusNote())
+	method.focus = fmt.Sprintf("第 %d 集《%s》，目标 %d 秒，素材 %s，小说对白模式 %s，镜头节奏 %s、运镜动感 %d/10。%s%s", episode.Number, episode.Title, r.settings.EpisodeSeconds, episode.SourceFormat, payload.NovelDialogueMode, r.settings.Storyboard.Pacing, r.settings.Storyboard.CameraMotion, dramaSkillExcerpt(episode.Synopsis), r.settings.personalizationFocusNote(true))
 	chapterNumbers := make([]int, 0, len(chapters))
 	for _, chapter := range chapters {
 		chapterNumbers = append(chapterNumbers, chapter.Index)
@@ -2302,7 +2302,7 @@ func (r *dramaRun) submitScript(job *model.DramaJob, reading *dramaSkillReading)
 		Title: r.project.Name, Settings: r.settings.Settings, VisualRules: r.meta.VisualRules, WorldDirection: r.settings.worldDirection(r.meta),
 		EpisodeNumber: episode.Number, EpisodeTitle: episode.Title, Synopsis: episode.Synopsis, Hook: episode.Hook, Cliffhanger: episode.Cliffhanger,
 		CastSummary: r.castSummary("character", 30, chapterNumbers), PropSummary: r.castSummary("prop", 20, nil), SceneSummary: r.castSummary("scene", 20, nil), SourceChapters: chapters,
-		SourceFormat: episode.SourceFormat, Skill: method.promptSkill(),
+		SourceFormat: episode.SourceFormat, Skill: method.promptSkill(), OutputBudgetTokens: r.dramaScriptOutputBudget(modelChoice),
 	})
 	if job.Attempt > 0 {
 		var attempts []DramaJobAttempt

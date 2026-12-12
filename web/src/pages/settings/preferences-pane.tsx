@@ -7,6 +7,7 @@ import { LanguageOptionGrid } from "@/components/layout/language-menu";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Switch } from "@/components/ui/base/switch";
 import { SettingsRow } from "@/components/ui/product/settings-row";
+import type { DramaInnerVoiceMode, DramaPersonalization } from "@/lib/drama/personalization";
 import { playGenerationSuccessSound } from "@/services/notification-sound";
 import { defaultConfig, useConfigStore } from "@/stores/use-config-store";
 import { useNotificationPreferencesStore } from "@/stores/use-notification-preferences-store";
@@ -17,7 +18,7 @@ import { registeredThemePacks } from "@/themes/registry";
 
 const PersonalAvatarDialog = lazy(() => import("./personal-avatar-dialog").then((module) => ({ default: module.PersonalAvatarDialog })));
 
-/** 偏好设置：外观与语言、通知、画布生成默认值。前两组只保存在本设备，生成默认值随账号保存。 */
+/** 偏好设置：外观与语言、通知、画布生成默认值与短剧个性化。前两组只保存在本设备，生成默认值与短剧个性化随账号保存。 */
 export function PreferencesPane() {
     const { t } = useTranslation();
     const config = useConfigStore((state) => state.config);
@@ -34,6 +35,8 @@ export function PreferencesPane() {
     const updateAppearance = (patch: Partial<PersonalAppearancePreferences>) => {
         if (userId) useAppearancePreferencesStore.getState().update(userId, patch);
     };
+    const drama = config.dramaPersonalization;
+    const updateDrama = (patch: Partial<DramaPersonalization>) => updateConfig("dramaPersonalization", { ...drama, ...patch });
 
     return (
         <>
@@ -153,10 +156,65 @@ export function PreferencesPane() {
                         controlClassName="w-[200px]"
                     />
                 </section>
+                <section className="settings-preference-block">
+                    <div className="settings-preference-heading">
+                        <h3>{t("settings.preferences.drama")}</h3>
+                        <p>{t("settings.preferences.dramaDescription")}</p>
+                    </div>
+                    <SettingsRow
+                        label={t("settings.preferences.dramaInnerVoice")}
+                        description={t(INNER_VOICE_DESCRIPTION_KEY[drama.innerVoiceMode])}
+                        control={
+                            <SegmentedControl<DramaInnerVoiceMode>
+                                size="sm"
+                                ariaLabel={t("settings.preferences.dramaInnerVoice")}
+                                value={drama.innerVoiceMode}
+                                onChange={(innerVoiceMode) => updateDrama({ innerVoiceMode })}
+                                options={[
+                                    { value: "closed", label: t("settings.preferences.dramaInnerVoiceClosed") },
+                                    { value: "chibi", label: t("settings.preferences.dramaInnerVoiceChibi") },
+                                    { value: "visual", label: t("settings.preferences.dramaInnerVoiceVisual") },
+                                ]}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        label={t("settings.preferences.dramaAutoDesign")}
+                        description={t("settings.preferences.dramaAutoDesignDescription")}
+                        control={<Switch checked={drama.autoDesign} onChange={(autoDesign) => updateDrama({ autoDesign })} aria-label={t("settings.preferences.dramaAutoDesign")} />}
+                    />
+                    <SettingsRow
+                        label={t("settings.preferences.dramaCombatEnhance")}
+                        description={t("settings.preferences.dramaCombatEnhanceDescription")}
+                        control={<Switch checked={drama.combatEnhance} onChange={(combatEnhance) => updateDrama({ combatEnhance })} aria-label={t("settings.preferences.dramaCombatEnhance")} />}
+                    />
+                    <SettingsRow
+                        label={t("settings.preferences.dramaThrillerAtmosphere")}
+                        description={t("settings.preferences.dramaThrillerAtmosphereDescription")}
+                        control={<Switch checked={drama.thrillerAtmosphere} onChange={(thrillerAtmosphere) => updateDrama({ thrillerAtmosphere })} aria-label={t("settings.preferences.dramaThrillerAtmosphere")} />}
+                    />
+                    <SettingsRow
+                        label={t("settings.preferences.dramaDialogueToneTag")}
+                        description={t("settings.preferences.dramaDialogueToneTagDescription")}
+                        control={<Switch checked={drama.dialogueToneTag} onChange={(dialogueToneTag) => updateDrama({ dialogueToneTag })} aria-label={t("settings.preferences.dramaDialogueToneTag")} />}
+                    />
+                    <SettingsRow
+                        label={t("settings.preferences.dramaInsertSceneDouble")}
+                        description={t("settings.preferences.dramaInsertSceneDoubleDescription")}
+                        control={<Switch checked={drama.insertSceneDouble} onChange={(insertSceneDouble) => updateDrama({ insertSceneDouble })} aria-label={t("settings.preferences.dramaInsertSceneDouble")} />}
+                    />
+                </section>
             </div>
         </>
     );
 }
+
+/** 心声档位 → 说明文案键：选中档位的说明显示在行描述里。 */
+const INNER_VOICE_DESCRIPTION_KEY: Record<DramaInnerVoiceMode, string> = {
+    closed: "settings.preferences.dramaInnerVoiceClosedDescription",
+    chibi: "settings.preferences.dramaInnerVoiceChibiDescription",
+    visual: "settings.preferences.dramaInnerVoiceVisualDescription",
+};
 
 function normalizeImageCount(value: string) {
     return String(Math.max(1, Math.min(15, Math.floor(Math.abs(Number(value)) || Number(defaultConfig.canvasImageCount)))));

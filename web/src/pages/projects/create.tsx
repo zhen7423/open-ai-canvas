@@ -11,9 +11,11 @@ import { analyzeNovel, EPISODE_GROUP_CHARS, EPISODE_SOURCE_CHARS, MAX_CHAPTER_WO
 import { analyzeStoryboardImport, readDramaSourceFile } from "@/lib/drama/storyboard-file";
 import { defaultChapterSelection, groupChapterEpisodes } from "@/lib/drama/chapter-selection";
 import { useRecommendedDramaSettingsPreset } from "@/lib/drama/platform-preset";
+import { resolveDramaPersonalization, type DramaPersonalization } from "@/lib/drama/personalization";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { ApiError } from "@/services/api/request";
 import { linkCanvasToDrama } from "@/services/drama-canvas";
+import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { dramaChoiceKey, dramaResolutionAfterModelChange, dramaVideoOptionFits, dramaVideoRatioIssue, dramaVideoResolutionIssue, dramaVideoResolutionValue } from "@/lib/drama/model-choice";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
@@ -43,7 +45,7 @@ import { EpisodeGroupField, formatCount, formatCredits, MEDIA_MODE_LABEL, NovelD
 import { AssetSchemePicker, defaultAssetSettings, useAssetSchemes } from "./asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "./drama-model-picker";
 import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField } from "./step-settings";
-import { ChibiInnerVoiceField, DramaSoundField, WorldNotesField } from "./drama-shared";
+import { DramaSoundField, PersonalizationFields, WorldNotesField } from "./drama-shared";
 import { EpisodeDurationInput, StoryboardRules } from "./storyboard-rules";
 import { DramaStylePicker } from "./style-picker";
 import { ChapterPickList } from "./chapter-pick-list";
@@ -95,6 +97,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
     const navigate = useNavigate();
     const { message } = App.useApp();
     const canUseSkills = useSkillLibraryAccess();
+    const accountPersonalization = useEffectiveConfig().dramaPersonalization;
     const initial = draft ? draft.settings : recommendation.settings;
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -146,7 +149,8 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
     const [videoContinuity, setVideoContinuity] = useState<DramaVideoContinuity>(initial.videoContinuity ?? "scene_tail");
     const [soundMode, setSoundMode] = useState<DramaSoundMode>(initial.soundMode ?? "as_written");
     const [worldNotes, setWorldNotes] = useState(draft?.settings.worldNotes ?? "");
-    const [chibiInnerVoice, setChibiInnerVoice] = useState(draft?.settings.chibiInnerVoice ?? false);
+    // 个性化：草稿里已有的优先，其次旧 Q 版字段，最后账号默认（平台推荐方案不含个性化字段）。
+    const [personalization, setPersonalization] = useState<DramaPersonalization>(() => resolveDramaPersonalization(draft?.settings ?? {}, accountPersonalization));
     const [storyboard, setStoryboard] = useState<DramaStoryboardSettings>(initial.storyboard);
     const [promptSkill, setPromptSkill] = useState<DramaSkillRef | undefined>(canUseSkills ? initial.promptSkill : undefined);
     const [bibleSkill, setBibleSkill] = useState<DramaSkillRef | undefined>(canUseSkills ? initial.bibleSkill : undefined);
@@ -199,7 +203,9 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
         videoContinuity,
         soundMode,
         worldNotes,
-        chibiInnerVoice,
+        personalization,
+        // 旧字段同步写一份，兼容仍读 chibiInnerVoice 的旧链路。
+        chibiInnerVoice: personalization.innerVoiceMode === "chibi",
         storyboard,
         promptSkill,
         bibleSkill,
@@ -701,7 +707,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
                             </label>
                         </div>
                         <div>
-                            <ChibiInnerVoiceField value={chibiInnerVoice} onChange={setChibiInnerVoice} />
+                            <PersonalizationFields value={personalization} onChange={setPersonalization} />
                             <WorldNotesField value={worldNotes} onChange={setWorldNotes} />
                             <DramaSoundField value={soundMode} onChange={setSoundMode} supported={videoOption?.generateAudio} />
                             <div className="drama-option-label">段落衔接</div>

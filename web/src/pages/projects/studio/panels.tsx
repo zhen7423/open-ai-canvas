@@ -10,6 +10,8 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { dramaChoiceKey, dramaResolutionAfterModelChange, dramaVideoRatioIssue, dramaVideoResolutionIssue } from "@/lib/drama/model-choice";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
+import { resolveDramaPersonalization, type DramaPersonalization } from "@/lib/drama/personalization";
+import { useEffectiveConfig } from "@/stores/use-config-store";
 import type { ThinkingRequest } from "@/lib/text-thinking";
 import {
     getDramaCastImpact,
@@ -40,7 +42,7 @@ import { AssetSchemePicker } from "../asset-scheme";
 import { DramaModelPicker, useDramaModelCatalog } from "../drama-model-picker";
 import { DramaAssetImageModels, DramaTextSteps, VideoResolutionField, type DramaAssetResolutionField, type DramaStepSkills } from "../step-settings";
 import type { DramaSkillStep } from "../prompt-skill";
-import { ChibiInnerVoiceField, DramaSoundField, WorldNotesField } from "../drama-shared";
+import { DramaSoundField, PersonalizationFields, WorldNotesField } from "../drama-shared";
 import { StoryboardRules } from "../storyboard-rules";
 import { progressFillStyle } from "@/lib/progress-fill";
 import { uploadResourceFile } from "@/services/api/resources";
@@ -701,6 +703,7 @@ export const SettingsPanel = memo(function SettingsPanel({
 }) {
     const { message, modal } = App.useApp();
     const queryClient = useQueryClient();
+    const accountPersonalization = useEffectiveConfig().dramaPersonalization;
     const { settings: current, revision: currentRevision, budgetMicrocredits } = production;
     const [draft, setDraft] = useState<SettingsDraft | null>(null);
     const [activeSection, setActiveSection] = useState<SettingsSection>("workflow");
@@ -776,7 +779,10 @@ export const SettingsPanel = memo(function SettingsPanel({
     const setAssets = useCallback((assets: DramaAssetSettings) => setSettings({ assets }), [setSettings]);
     const setAssetResolution = useCallback((field: DramaAssetResolutionField, value?: string) => setSettings((settings) => ({ assets: { ...settings.assets, [field]: value } })), [setSettings]);
     const setWorldNotes = useCallback((worldNotes: string) => setSettings({ worldNotes }), [setSettings]);
-    const setChibiInnerVoice = useCallback((chibiInnerVoice: boolean) => setSettings({ chibiInnerVoice }), [setSettings]);
+    const setPersonalization = useCallback((personalization: DramaPersonalization) => setSettings({ personalization, chibiInnerVoice: personalization.innerVoiceMode === "chibi" }), [setSettings]);
+    // 作品未记录个性化时按旧 Q 版字段/账号默认解析；与账号默认一致时不给“恢复”按钮可点，避免产生无意义草稿。
+    const personalization = resolveDramaPersonalization(settings, accountPersonalization);
+    const personalizationIsAccountDefault = JSON.stringify(personalization) === JSON.stringify(accountPersonalization);
     const { bibleSkill, planSkill, scriptSkill, promptSkill, assets, stylePrompt } = settings;
     const skills = useMemo(() => ({ bible: bibleSkill, plan: planSkill, script: scriptSkill, prompt: promptSkill }), [bibleSkill, planSkill, scriptSkill, promptSkill]);
     const { resolution, propResolution, sceneResolution } = assets || {};
@@ -1010,13 +1016,21 @@ export const SettingsPanel = memo(function SettingsPanel({
                                     />
                                 </section>
                                 <section className="drama-cfg-card">
-                                    <SettingsTitle title="对白、声音与世界观" detail="约束改编台词口径、视频音频生成方式、全剧时代背景，以及心声是否由 Q 版化身出镜" />
+                                    <SettingsTitle title="对白、声音与世界观" detail="约束改编台词口径、视频音频生成方式与全剧时代背景" />
                                     <div className="drama-cfg-pair">
                                         <NovelDialogueField value={settings.novelDialogueMode} onChange={(novelDialogueMode) => setSettings({ novelDialogueMode })} />
                                         <DramaSoundField value={settings.soundMode || "as_written"} supported={videoOption?.generateAudio} onChange={(soundMode) => setSettings({ soundMode })} />
                                     </div>
-                                    <ChibiInnerVoiceField value={!!settings.chibiInnerVoice} onChange={setChibiInnerVoice} />
                                     <WorldNotesField value={settings.worldNotes || ""} extracted={production.extractedWorld} onChange={setWorldNotes} />
+                                </section>
+                                <section className="drama-cfg-card">
+                                    <SettingsTitle title="个性化" detail="默认继承账号「偏好设置 · 短剧个性化」；在这里覆盖只影响本作品" icon={<SlidersHorizontal className="size-4" />} />
+                                    <PersonalizationFields value={personalization} onChange={setPersonalization} />
+                                    <div className="flex justify-end">
+                                        <Button size="small" disabled={personalizationIsAccountDefault} onClick={() => setPersonalization(accountPersonalization)}>
+                                            恢复账号默认
+                                        </Button>
+                                    </div>
                                 </section>
                             </div>
 

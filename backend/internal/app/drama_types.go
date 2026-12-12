@@ -228,12 +228,35 @@ func (s DramaSettings) worldDirection(meta dramaBibleMeta) string {
 	return meta.WorldAnchor.Direction()
 }
 
-// chibiFocusNote 开启 Q 版心声化身时在工序简报的“本次任务”末尾提示一句，超预算选章时能保住相关章节。
-func (s DramaSettings) chibiFocusNote() string {
-	if s.ChibiInnerVoice {
-		return "Q版心声化身：启用。"
+// personalizationFocusNote 在工序简报的“本次任务”末尾提示启用的个性化开关，超预算选章时能保住相关章节。
+// forScript 为真时追加分镜专属开关（打戏/惊悚/语气/插入场）；资产工序只关心心声档位与设计补全。
+func (s DramaSettings) personalizationFocusNote(forScript bool) string {
+	p := s.Settings.Normalized().Personalization
+	var notes []string
+	switch p.InnerVoiceMode {
+	case production.InnerVoiceChibi:
+		notes = append(notes, "Q版心声化身：启用。")
+	case production.InnerVoiceVisual:
+		notes = append(notes, "心声纯画面呈现：启用。")
 	}
-	return ""
+	if !p.AutoDesign {
+		notes = append(notes, "自动设计补全：关闭。")
+	}
+	if forScript {
+		if p.CombatEnhance {
+			notes = append(notes, "打戏增强：启用。")
+		}
+		if p.ThrillerAtmosphere {
+			notes = append(notes, "惊悚悬疑氛围：启用。")
+		}
+		if !p.DialogueToneTag {
+			notes = append(notes, "台词语气标注：关闭。")
+		}
+		if p.InsertSceneDouble {
+			notes = append(notes, "插入场额度翻倍：启用。")
+		}
+	}
+	return strings.Join(notes, "")
 }
 
 func (s DramaSettings) generateAudio(supported bool) bool {

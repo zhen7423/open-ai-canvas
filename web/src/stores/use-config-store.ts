@@ -6,6 +6,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { nanoid } from "nanoid";
 import { modelProtocolCapability, normalizeModelProtocol, type ModelProtocol, type TextWire } from "@/lib/model-protocols";
 import { normalizeVideoDuration, normalizeVideoResolution } from "@/lib/video-generation-options";
+import { DEFAULT_DRAMA_PERSONALIZATION, normalizeDramaPersonalization, type DramaPersonalization } from "@/lib/drama/personalization";
 import { type ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { useUserStore } from "@/stores/use-user-store";
 import { workspaceTeamId } from "@/lib/workspace-routes";
@@ -184,6 +185,8 @@ export type AiConfig = {
     transparentBackground: string;
     count: string;
     canvasImageCount: string;
+    /** 短剧个性化账号默认：新建作品继承、作品内可覆盖。 */
+    dramaPersonalization: DramaPersonalization;
 };
 
 export const CONFIG_STORE_KEY = "open_ai_canvas:ai_config_store";
@@ -241,6 +244,7 @@ export const defaultConfig: AiConfig = {
     transparentBackground: "false",
     count: "1",
     canvasImageCount: "1",
+    dramaPersonalization: { ...DEFAULT_DRAMA_PERSONALIZATION },
 };
 
 type ConfigStore = {
@@ -495,6 +499,7 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
             videoArkPrivateAssetUpload: config.videoArkPrivateAssetUpload || "true",
             transparentBackground: config.transparentBackground === "true" ? "true" : "false",
             canvasImageCount: config.canvasImageCount || defaultConfig.canvasImageCount,
+            dramaPersonalization: normalizeDramaPersonalization(config.dramaPersonalization),
             imageModels,
             videoModels,
             textModels,

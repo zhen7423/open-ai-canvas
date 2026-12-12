@@ -24,7 +24,7 @@ func TestLateAssetPromptListsTargetsAndForbidsInvention(t *testing.T) {
 		{Kind: "prop", Name: "铜壳收音机"},
 		{Kind: "scene", Name: "县招待所大堂"},
 	}, []Chapter{{Index: 2, Title: "第二章", Text: "张维民身材魁梧，穿藏青色中山装。"}}, "镜1 场景=县招待所大堂 人物=张维民", nil)
-	for _, want := range []string{"张维民", "铜壳收音机", "县招待所大堂", "appearance 必须留空", "不要凭名字或身份编造", "【本集原文】", "【本集分镜】", "藏青色中山装"} {
+	for _, want := range []string{"张维民", "铜壳收音机", "县招待所大堂", "appearance 必须留空", "不要凭名字或用途编造", "【本集原文】", "【本集分镜】", "藏青色中山装"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("prompt missing %q: %s", want, prompt)
 		}

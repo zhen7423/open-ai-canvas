@@ -3,6 +3,7 @@ import { Input, InputNumber, Select, Switch } from "antd";
 import { AlertTriangle } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import { INNER_VOICE_MODE_LABEL, PERSONALIZATION_SWITCH_LABEL, type DramaInnerVoiceMode, type DramaPersonalization } from "@/lib/drama/personalization";
 import type { DramaSoundMode } from "@/services/api/drama";
 import { getResourceAccess, resolveResourceAccessURL, resourceFileUrl, type ResourceAccessVariant } from "@/services/api/resources";
 import type { DramaEpisodeRow, DramaEpisodeStage, DramaMediaMode, DramaMediaStatus, DramaNovelDialogueMode, DramaSourceFormat, DramaVideoContinuity } from "@/services/api/drama";
@@ -63,15 +64,29 @@ export const WorldNotesField = memo(function WorldNotesField({ value, extracted,
     );
 });
 
-/** Q 版心声化身的开关：新建页与制作设置共用。 */
-export function ChibiInnerVoiceField({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+/** 作品级个性化：心声三档 + 五个增强开关，新建页与制作设置共用；缺省值由调用方经 resolveDramaPersonalization 解析。 */
+export function PersonalizationFields({ value, onChange }: { value: DramaPersonalization; onChange: (next: DramaPersonalization) => void }) {
     return (
-        <div className="drama-field">
-            <label className="drama-switch-label">
-                <Switch size="small" aria-label="Q 版心声化身" checked={value} onChange={onChange} />
-                Q 版心声化身
+        <div className="grid gap-3">
+            <label className="drama-field">
+                <span>心声呈现</span>
+                <Select<DramaInnerVoiceMode>
+                    aria-label="心声呈现"
+                    value={value.innerVoiceMode}
+                    onChange={(innerVoiceMode) => onChange({ ...value, innerVoiceMode })}
+                    options={(Object.keys(INNER_VOICE_MODE_LABEL) as DramaInnerVoiceMode[]).map((mode) => ({ value: mode, label: INNER_VOICE_MODE_LABEL[mode].title }))}
+                />
+                <small className="drama-editor-note">{INNER_VOICE_MODE_LABEL[value.innerVoiceMode].detail}</small>
             </label>
-            <small className="drama-editor-note">开启后，资产提取会为主要角色各建一条“角色名·Q 版”条目，心声由 Q 版小人出镜开口说。不需要的角色可在资产表里删除对应条目。</small>
+            {PERSONALIZATION_SWITCH_LABEL.map((item) => (
+                <div key={item.key} className="drama-field">
+                    <label className="drama-switch-label">
+                        <Switch size="small" aria-label={item.title} checked={value[item.key]} onChange={(checked) => onChange({ ...value, [item.key]: checked })} />
+                        {item.title}
+                    </label>
+                    <small className="drama-editor-note">{item.detail}</small>
+                </div>
+            ))}
         </div>
     );
 }

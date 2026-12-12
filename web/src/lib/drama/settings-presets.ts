@@ -1,4 +1,5 @@
 import { PACING_LABEL, TRANSITION_LABEL } from "@/lib/drama/storyboard";
+import { INNER_VOICE_MODE_LABEL, PERSONALIZATION_SWITCH_LABEL, personalizationFromLegacy, resolveDramaPersonalization } from "@/lib/drama/personalization";
 import { THINKING_REQUEST_OPTIONS } from "@/lib/text-thinking";
 import type { DramaModelChoice, DramaSettings, DramaSkillRef } from "@/services/api/drama";
 import type { DramaSettingsSnapshot } from "@/services/api/drama-settings-presets";
@@ -35,6 +36,8 @@ export function formatDramaPresetBudget(microcredits: number) {
 
 function summary({ settings, budgetMicrocredits }: DramaSettingsSnapshot) {
     const { assets, storyboard } = settings;
+    // 摘要按生效值展示：未记录个性化时回退旧 Q 版字段，再回退技能默认。
+    const personalization = resolveDramaPersonalization(settings);
     const thinking: Record<string, string> = {};
     const skills: Record<string, string> = {};
     const models: Record<string, string> = {};
@@ -84,7 +87,8 @@ function summary({ settings, budgetMicrocredits }: DramaSettingsSnapshot) {
             段落衔接: { tail_frame: "逐段尾帧续接", scene_tail: "同场续接", parallel: "并行出片" }[settings.videoContinuity || "tail_frame"],
             视频声音: { on_set: "同期人声与环境声", as_written: "按导演稿安排", silent: "生成静音画面" }[settings.soundMode || "as_written"],
             作品世界锚卡: userText(settings.worldNotes, "从原文提取"),
-            Q版心声化身: settings.chibiInnerVoice ? "启用" : "关闭",
+            心声呈现: INNER_VOICE_MODE_LABEL[personalization.innerVoiceMode].title,
+            ...Object.fromEntries(PERSONALIZATION_SWITCH_LABEL.map(({ key, title }) => [title, personalization[key] ? "启用" : "关闭"])),
             同时生成数: String(settings.concurrency),
             每段最多参考图: settings.referenceLimit ? `${settings.referenceLimit} 张` : "按模型上限",
             预算上限: formatDramaPresetBudget(budgetMicrocredits),
@@ -97,8 +101,18 @@ const groupLabels: Record<keyof ReturnType<typeof summary>, string> = { storyboa
 export function previewDramaSettingsPreset(current: DramaSettingsSnapshot, preset: DramaSettingsSnapshot, { canEditGrouping }: { canEditGrouping: boolean }): DramaSettingsSnapshot & { groups: Group[]; skipped: string[] } {
     const original = current.settings;
     const incoming = preset.settings;
-    // 没有记录 Q 版心声化身的旧方案沿用作品当前的开关，套用方案不把它悄悄关掉。
-    const settings: DramaSettings = { ...incoming, aspectRatio: original.aspectRatio, styleName: original.styleName, stylePrompt: original.stylePrompt, language: original.language, soundMode: incoming.soundMode || original.soundMode, chibiInnerVoice: incoming.chibiInnerVoice ?? original.chibiInnerVoice };
+    // 个性化优先用方案记录的新字段，其次作品当前值；旧方案只有 Q 版布尔时映射成档位，不把它悄悄关掉。
+    const chibiInnerVoice = incoming.chibiInnerVoice ?? original.chibiInnerVoice;
+    const settings: DramaSettings = {
+        ...incoming,
+        aspectRatio: original.aspectRatio,
+        styleName: original.styleName,
+        stylePrompt: original.stylePrompt,
+        language: original.language,
+        soundMode: incoming.soundMode || original.soundMode,
+        chibiInnerVoice,
+        personalization: incoming.personalization ?? original.personalization ?? (chibiInnerVoice === undefined ? undefined : personalizationFromLegacy(chibiInnerVoice)),
+    };
     const skipped: string[] = [];
     if (original.aspectRatio !== incoming.aspectRatio) skipped.push("作品画幅");
     if (original.styleName !== incoming.styleName || original.stylePrompt !== incoming.stylePrompt) skipped.push("视觉风格");

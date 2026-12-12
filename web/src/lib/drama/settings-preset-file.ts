@@ -147,6 +147,7 @@ const settingsFields = fields({
     soundMode: optionalEnum("on_set", "as_written", "silent"),
     worldNotes: optional(text(1500)),
     chibiInnerVoice: optional(bool()),
+    personalization: optional(fields({ innerVoiceMode: oneOf("chibi", "closed", "visual"), autoDesign: bool(), combatEnhance: bool(), thrillerAtmosphere: bool(), dialogueToneTag: bool(), insertSceneDouble: bool() })),
     reviewMode: oneOf("sample", "every", "auto"),
     mediaMode: oneOf("manual", "auto"),
     concurrency: numeric(1, 16),

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { DramaSettingsPreset } from "@/services/api/drama-settings-presets";
+import { DEFAULT_DRAMA_PERSONALIZATION, resolveDramaPersonalization, type DramaPersonalization } from "./personalization";
 import { DRAMA_PRESET_FILE_MAX_BYTES, parseDramaSettingsPresetFile, previewDramaSettingsPreset, serializeDramaSettingsPresetFile } from "./settings-presets";
 import { DEFAULT_STORYBOARD } from "./storyboard";
 
@@ -148,6 +149,85 @@ test("an older preset inherits the work's Q 版心声化身 switch, and an expli
     assert.equal(explicit.settings.chibiInnerVoice, false);
     assert.deepEqual(
         explicit.groups.flatMap((group) => group.changes.map(({ label }) => label)),
-        ["单集时长", "Q版心声化身"],
+        ["单集时长", "心声呈现"],
+    );
+});
+
+const fullPersonalization: DramaPersonalization = { innerVoiceMode: "visual", autoDesign: false, combatEnhance: true, thrillerAtmosphere: true, dialogueToneTag: false, insertSceneDouble: true };
+
+test("personalization round-trips through the preset file and the preview lists every mode and switch", () => {
+    const next = structuredClone(portable);
+    next.settings.personalization = fullPersonalization;
+    next.settings.chibiInnerVoice = false;
+    const imported = parseDramaSettingsPresetFile(serializeDramaSettingsPresetFile(next));
+    assert.deepEqual(imported.settings.personalization, fullPersonalization);
+    const preview = previewDramaSettingsPreset(portable, imported, { canEditGrouping: true });
+    assert.deepEqual(preview.settings.personalization, fullPersonalization);
+    const rows = preview.groups.flatMap((group) => group.changes);
+    assert.deepEqual(
+        rows.map(({ label }) => label),
+        ["心声呈现", "角色外观·声线自动设计补全", "打戏·动作戏增强", "惊悚悬疑氛围档", "台词语气标注", "插入场翻倍额度"],
+    );
+    assert.deepEqual(rows[0], { label: "心声呈现", before: "Q版同镜", after: "纯画面" });
+    assert.deepEqual(rows[1], { label: "角色外观·声线自动设计补全", before: "启用", after: "关闭" });
+    assert.deepEqual(rows[4], { label: "台词语气标注", before: "启用", after: "关闭" });
+    assert.deepEqual(rows[5], { label: "插入场翻倍额度", before: "关闭", after: "启用" });
+});
+
+test("import rejects malformed personalization objects", () => {
+    const document = JSON.parse(serializeDramaSettingsPresetFile(portable));
+    for (const change of [
+        { settings: { ...portable.settings, personalization: { ...fullPersonalization, innerVoiceMode: "loud" } } },
+        { settings: { ...portable.settings, personalization: { ...fullPersonalization, autoDesign: "yes" } } },
+        { settings: { ...portable.settings, personalization: { ...fullPersonalization, extraSwitch: true } } },
+        { settings: { ...portable.settings, personalization: { innerVoiceMode: "chibi" } } },
+        { settings: { ...portable.settings, personalization: [] } },
+    ])
+        assert.throws(() => parseDramaSettingsPresetFile(JSON.stringify({ ...document, ...change })), /方案/);
+});
+
+test("legacy chibiInnerVoice maps to the chibi mode, and an older preset never silently disables it", () => {
+    assert.deepEqual(resolveDramaPersonalization({ chibiInnerVoice: true }), { ...DEFAULT_DRAMA_PERSONALIZATION, innerVoiceMode: "chibi" });
+    assert.deepEqual(resolveDramaPersonalization({ chibiInnerVoice: false }), DEFAULT_DRAMA_PERSONALIZATION);
+    // 旧方案只带 Q 版布尔：套用后落成 chibi 档位，而不是默认 closed。
+    const older = structuredClone(portable);
+    older.settings.episodeSeconds = 90;
+    const applied = previewDramaSettingsPreset({ ...portable, settings: { ...portable.settings, chibiInnerVoice: undefined } }, older, { canEditGrouping: true });
+    assert.deepEqual(applied.settings.personalization, { ...DEFAULT_DRAMA_PERSONALIZATION, innerVoiceMode: "chibi" });
+    // 两边都没有任何心声记录：沿用作品当前值，不产生个性化差异行。
+    const bare = structuredClone(portable);
+    delete bare.settings.chibiInnerVoice;
+    const kept = previewDramaSettingsPreset(bare, { ...bare, settings: { ...bare.settings, episodeSeconds: 90 } }, { canEditGrouping: true });
+    assert.equal(kept.settings.personalization, undefined);
+    assert.deepEqual(
+        kept.groups.flatMap((group) => group.changes.map(({ label }) => label)),
+        ["单集时长"],
+    );
+});
+
+test("missing personalization falls back to the account default, then the skill default; explicit values win", () => {
+    const account: DramaPersonalization = { ...DEFAULT_DRAMA_PERSONALIZATION, innerVoiceMode: "visual", combatEnhance: true };
+    assert.deepEqual(resolveDramaPersonalization({}, account), account);
+    assert.deepEqual(resolveDramaPersonalization({}), DEFAULT_DRAMA_PERSONALIZATION);
+    assert.deepEqual(resolveDramaPersonalization({ personalization: fullPersonalization }, account), fullPersonalization);
+    assert.deepEqual(resolveDramaPersonalization({ chibiInnerVoice: true }, account), { ...DEFAULT_DRAMA_PERSONALIZATION, innerVoiceMode: "chibi" });
+});
+
+test("an explicit personalization preset overrides the work, and an older preset keeps the work's recorded modes", () => {
+    const current = structuredClone(portable);
+    current.settings.personalization = { ...DEFAULT_DRAMA_PERSONALIZATION, innerVoiceMode: "closed" };
+    current.settings.chibiInnerVoice = false;
+    const incoming = structuredClone(portable);
+    incoming.settings.personalization = fullPersonalization;
+    const overridden = previewDramaSettingsPreset(current, incoming, { canEditGrouping: true });
+    assert.deepEqual(overridden.settings.personalization, fullPersonalization);
+    // 旧方案没有 personalization（哪怕带旧 Q 版布尔）：保留作品已记录的档位。
+    const older = structuredClone(portable);
+    older.settings.episodeSeconds = 90;
+    const kept = previewDramaSettingsPreset(current, older, { canEditGrouping: true });
+    assert.deepEqual(kept.settings.personalization, current.settings.personalization);
+    assert.deepEqual(
+        kept.groups.flatMap((group) => group.changes.map(({ label }) => label)),
+        ["单集时长"],
     );
 });

@@ -1,4 +1,5 @@
 import { hasSkillLibraryAccess } from "@/lib/skill-access";
+import type { DramaPersonalization } from "@/lib/drama/personalization";
 import { normalizeDramaSummary, type DramaSummaryResponse } from "@/lib/drama/workflow";
 import { compactApiParams, http } from "@/services/api/request";
 import type { Project } from "@/services/api/projects";
@@ -6,6 +7,8 @@ import type { ThinkingRequest } from "@/lib/text-thinking";
 import type { VideoCapabilityConfig } from "@/lib/model-capabilities";
 
 // 短剧自动制作：章节只承载小说原文，集是剧本、分镜与成片的基石。编排全部在服务端完成。
+
+export type { DramaPersonalization };
 
 export type DramaModelChoice = {
     logicalModelId?: string;
@@ -128,8 +131,10 @@ export type DramaSettings = {
     videoResolution?: string;
     soundMode?: DramaSoundMode;
     worldNotes?: string;
-    /** Q 版心声化身：开启后为主要角色各建一条“角色名·Q 版”条目，心声由它出镜开口说。 */
+    /** 旧字段：Q 版心声化身，仅 true 时映射为 innerVoiceMode:"chibi"；新作品一律写 personalization。 */
     chibiInnerVoice?: boolean;
+    /** 作品级个性化；缺省时按账号默认（resolveDramaPersonalization），旧作品由 chibiInnerVoice 无缝映射。 */
+    personalization?: DramaPersonalization;
     reviewMode: DramaReviewMode;
     mediaMode: DramaMediaMode;
     concurrency: number;

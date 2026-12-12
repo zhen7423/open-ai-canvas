@@ -95,6 +95,12 @@ func dramaCastHasImageStyle(cast model.DramaCast) bool {
 	return strings.TrimSpace(cast.ImageStyleID) != "" || strings.TrimSpace(cast.ImageStyleName) != "" || strings.TrimSpace(cast.ImageStylePrompt) != ""
 }
 
+// Q 版心声化身条目在没有独立画风时改用 Q 版画风预设与单视图指引，替代写实画风与多视图。
+const (
+	dramaChibiStylePreset = "三头身 Q 版萌系卡通，大头小身、圆润线条、明亮饱和色彩，保留本体发型、服装主色与辨识特征"
+	dramaChibiViewNote    = "本条目为 Q 版心声化身：采用三头身 Q 版萌系卡通画风，输出单张正面全身立绘即可，不需要写实多视图或 turnaround；保留本体的发型、服装主色与辨识特征。"
+)
+
 // 编排函数是预览和实际提交的唯一入口。自定义提示词是完整正文，不再追加作品旧画风。
 func buildDramaCastImagePrompt(settings DramaSettings, meta dramaBibleMeta, cast model.DramaCast) string {
 	assets := settings.Assets.Normalized()
@@ -103,9 +109,16 @@ func buildDramaCastImagePrompt(settings DramaSettings, meta dramaBibleMeta, cast
 	if independentStyle {
 		style, rules = firstNonEmpty(cast.ImageStylePrompt, cast.ImageStyleName, "写实电影感"), ""
 	}
+	chibi := cast.Kind == "character" && production.IsChibiName(cast.Name) && !independentStyle
+	if chibi {
+		style, rules = dramaChibiStylePreset, ""
+	}
 	prompt := strings.TrimSpace(cast.ImagePrompt)
 	if prompt == "" {
 		prompt = production.CastImagePrompt(assets, cast.Kind, cast.Name, firstNonEmpty(cast.Appearance, cast.Description, cast.Role), style, rules)
+		if chibi {
+			prompt = dramaChibiViewNote + "\n" + prompt
+		}
 	} else if independentStyle {
 		style = production.StripFrameDirectives(production.RenderStylePrompt(style))
 		if style != "" && !strings.Contains(prompt, style) {
