@@ -323,7 +323,7 @@ func normalizeBibleLooks(character BibleCharacter) BibleLooks {
 
 // ParsePlan 只接受本批章节内的序号，并补齐模型漏掉的章节，保证原文全部被覆盖。
 func ParsePlan(raw string, batch []Chapter) ([]PlannedEpisode, error) {
-	text, err := ExtractJSONObject(raw)
+	text, err := extractOrRepairJSON(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -395,17 +395,72 @@ func ParsePlan(raw string, batch []Chapter) ([]PlannedEpisode, error) {
 }
 
 func ParseScript(raw string) ([]ScriptShot, error) {
-	text, err := ExtractJSONObject(raw)
+	text, err := extractOrRepairJSON(raw)
 	if err != nil {
 		return nil, err
 	}
 	var payload struct {
-		Shots []ScriptShot `json:"shots"`
+		Shots []ScriptShot    `json:"shots"`
+		Cast  json.RawMessage `json:"cast"`
 	}
 	if err := json.Unmarshal([]byte(text), &payload); err != nil {
 		return nil, err
 	}
-	return normalizeScriptShots(payload.Shots)
+	shots, err := normalizeScriptShots(payload.Shots)
+	if err != nil {
+		return nil, err
+	}
+	// cast 解析保持宽容（与 ParseScriptCast 一致）：读不懂时为空，不影响镜头入库。
+	var cast []ScriptCast
+	_ = json.Unmarshal(payload.Cast, &cast)
+	if err := validateScriptContract(shots, cast); err != nil {
+		return nil, err
+	}
+	return shots, nil
+}
+
+// validateScriptContract 把技能 checker 的严格契约前移为后端硬校验，避免缺陷流到出图/配音才暴露：
+//   - 有台词必有说话人（有词必有说话人）；
+//   - 说话人须出镜（在本镜 characters 中）或在 action/videoPrompt 写明画外来源，旁白/画外音除外；
+//   - 本集有台词的角色若在 cast 里建档，声线不能留空（声线进入视频提示词角色参考行，留空会随机换嗓）。
+//
+// 说话人归属只在镜头已列出 characters 时硬校验：未列出镜角色的镜头交由 LateAsset 即时建档补全，
+// 不在解析阶段拒绝（与既有小说改编/分镜转录流程一致）。appearance 的分阶段契约见 BiblePrompt 注释。
+func validateScriptContract(shots []ScriptShot, cast []ScriptCast) error {
+	speaking := map[string]bool{}
+	for index, shot := range shots {
+		speaker := strings.TrimSpace(shot.Speaker)
+		dialogue := strings.TrimSpace(shot.Dialogue)
+		if dialogue != "" && speaker == "" {
+			return fmt.Errorf("第%d镜有台词但没有说话人（有词必有说话人）", index+1)
+		}
+		if speaker == "" || dialogue == "" || IsNarrator(speaker) {
+			continue
+		}
+		speaking[NormalizeName(speaker)] = true
+		if len(shot.Characters) > 0 && !shotListsSpeaker(shot.Characters, speaker) {
+			if !strings.Contains(shot.Action+" "+shot.VideoPrompt, "画外") {
+				return fmt.Errorf("第%d镜说话人 %s 不在本镜出镜角色中，也未写明画外来源（说话人须出镜或标注画外）", index+1, speaker)
+			}
+		}
+	}
+	for _, item := range cast {
+		if item.Kind == "character" && speaking[NormalizeName(item.Name)] && strings.TrimSpace(item.Voice) == "" {
+			return fmt.Errorf("角色 %s 本集有台词但声线为空（声线进入视频提示词，留空会导致配音随机换嗓）", item.Name)
+		}
+	}
+	return nil
+}
+
+// shotListsSpeaker 按归一化名判断说话人是否在本镜出镜角色里（容忍标点/大小写差异）。
+func shotListsSpeaker(characters []string, speaker string) bool {
+	key := NormalizeName(speaker)
+	for _, name := range characters {
+		if NormalizeName(name) == key {
+			return true
+		}
+	}
+	return false
 }
 
 // normalizeScriptShots 清理镜头字段。只有台词的镜头必须保留，否则台词会被静默丢掉。

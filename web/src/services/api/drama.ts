@@ -580,6 +580,8 @@ export type DramaModelOption = {
     maxAudios?: number;
     /** 仅视频模型：能使用上一段尾帧续接。 */
     tailFrameChain?: boolean;
+    /** 仅视频模型：尾帧能否作真正首帧硬接；false 时只能参考图软承接，跨段一致性较弱。 */
+    tailFrameHardChain?: boolean;
     /** 仅视频模型：能准确给出的作品画幅；不含作品画幅的模型不能用于该作品。 */
     videoRatios?: string[];
     /** 仅视频模型：是否同步生成对白与音效；false 时剧情段视频没有声音。 */

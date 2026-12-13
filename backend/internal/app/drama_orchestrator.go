@@ -2303,6 +2303,7 @@ func (r *dramaRun) submitScript(job *model.DramaJob, reading *dramaSkillReading)
 		EpisodeNumber: episode.Number, EpisodeTitle: episode.Title, Synopsis: episode.Synopsis, Hook: episode.Hook, Cliffhanger: episode.Cliffhanger,
 		CastSummary: r.castSummary("character", 30, chapterNumbers), PropSummary: r.castSummary("prop", 20, nil), SceneSummary: r.castSummary("scene", 20, nil), SourceChapters: chapters,
 		SourceFormat: episode.SourceFormat, Skill: method.promptSkill(), OutputBudgetTokens: r.dramaScriptOutputBudget(modelChoice),
+		VideoContinuity: r.settings.VideoContinuity,
 	})
 	if job.Attempt > 0 {
 		var attempts []DramaJobAttempt

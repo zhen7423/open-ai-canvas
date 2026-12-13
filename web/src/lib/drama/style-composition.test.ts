@@ -36,7 +36,9 @@ describe("independent drama style composition", () => {
                 assert.deepEqual(style.detail, { medium: form.medium, world: theme.world, look: theme.look, wardrobe: theme.wardrobe, forbid: form.forbid });
                 assert.ok(style.prompt.includes(form.medium));
                 assert.ok(style.prompt.includes(theme.look));
-                for (const example of [theme.world, theme.wardrobe, form.forbid]) assert.ok(!style.prompt.includes(example), id);
+                for (const example of [theme.world, theme.wardrobe]) assert.ok(!style.prompt.includes(example), id);
+                assert.ok(style.prompt.includes(form.forbid), `${id}: forbid 负面约束应注入生产提示词`);
+                assert.ok(style.prompt.includes(`题材：${theme.name}`), `${id}: concise 题材标签应注入`);
                 // 后端按 Unicode 码点数限制字段；作品风格提示词的 1200 字约束更严格。
                 assert.ok([...style.id].length <= 64, `${id}: style id`);
                 assert.ok([...style.name].length <= 120, `${id}: style name`);
@@ -67,7 +69,7 @@ describe("independent drama style composition", () => {
         for (const form of DRAMA_STYLE_FORMS) assert.doesNotMatch(form.medium, /玄幻|都市|末日|仙山|宗门|法术|宫廷|校园|古装/);
         const anime = findDramaStyle(composeDramaStyleId("2d", "urban"))!;
         const realistic = findDramaStyle(updateDramaStyleComposition(anime.id, { formId: "realistic" }))!;
-        assert.doesNotMatch(anime.prompt, /真人|皮肤纹理|3D/);
+        assert.doesNotMatch(anime.detail.medium, /真人|皮肤纹理|3D/);
         assert.doesNotMatch(realistic.prompt, /2D|3D|赛璐璐|二维|线稿/);
         assert.doesNotMatch(realistic.detail.forbid, /真人/);
     });

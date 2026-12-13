@@ -52,6 +52,9 @@ func SegmentWriterPrompt(in SegmentPromptInput, previousEnding string, skill *Wr
 	}
 	b.WriteString(writingSkillBlock(skill, "把适用的表演、调度和视频模型写法融入素材稿的既定镜头块。保留本段参数行、镜序和时间码，执行【输出格式】与【硬性规则】。"))
 	fmt.Fprintf(&b, "【表演与运镜】\n%s\n%s\n本段机位已由分镜定稿。运镜档位只调节已选运动的速度与幅度，固定镜保持原构图。\n\n", PerformanceRule(in.Performance), CameraMotionRule(in.CameraMotion))
+	if lines := personalizationLines(in.Personalization) + InnerVoiceLine(in.Personalization.InnerVoiceMode, false); strings.TrimSpace(lines) != "" {
+		b.WriteString("【个性化条件】\n" + lines + "\n")
+	}
 	if in.CharsPerSecond > 0 {
 		fmt.Fprintf(&b, "排镜的对白容量按每秒约%s字、句末余量%s秒估算。估值只供核对镜长，不抄入正文。停连、轻重、抢话和留白跟着本场意图走。\n", formatDecimal(in.CharsPerSecond), formatDecimal(float64(in.PauseMs)/1000))
 	}

@@ -922,7 +922,13 @@ export const SettingsPanel = memo(function SettingsPanel({
                                             label="段落衔接"
                                             description={[
                                                 VIDEO_CONTINUITY_LABEL[continuity].detail,
-                                                continuity !== "parallel" && videoOption && !videoOption.tailFrameChain ? "当前视频模型无法尾帧续接，建议改用并行出片或换模型" : "",
+                                                continuity !== "parallel" && videoOption
+                                                    ? !videoOption.tailFrameChain
+                                                        ? "当前视频模型无法尾帧续接，建议改用并行出片或换模型"
+                                                        : videoOption.tailFrameHardChain
+                                                          ? "当前渠道尾帧作首帧硬接，跨段一致性更强"
+                                                          : "当前渠道尾帧为参考图软承接，跨段一致性弱于首帧硬接"
+                                                    : "",
                                                 continuity !== (current.videoContinuity || "tail_frame") ? "切换后可在剧情段中重新撰写已写好的提示词" : "",
                                             ]
                                                 .filter(Boolean)

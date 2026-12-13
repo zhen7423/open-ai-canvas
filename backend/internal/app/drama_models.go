@@ -457,10 +457,19 @@ func (p dramaVideoProfile) tailFrameMode() string {
 func (p dramaVideoProfile) tailFrameOperation(withReferenceImages bool) string {
 	mode := p.tailFrameMode()
 	if p.supports("reference_to_video") && (mode == protocol.DramaTailFrameOmni ||
-		mode == protocol.DramaTailFrameReference && (withReferenceImages || !p.supports("image_to_video"))) {
+		mode == protocol.DramaTailFrameReference && (withReferenceImages || !p.supports("image_to_video") || !p.supportsFirstLastFrame())) {
 		return "reference_to_video"
 	}
 	return "image_to_video"
+}
+
+// supportsFirstLastFrame 报告当前视频渠道能否把上一段尾帧作为真正的首帧硬接。
+// 参考图布局强制纯参考图的渠道（如 cangyuan-seedance-te）只能软承接。
+func (p dramaVideoProfile) supportsFirstLastFrame() bool {
+	if p.video == nil || p.video.referenceContract == nil {
+		return true
+	}
+	return p.video.referenceContract.SupportsFirstLastFrame()
 }
 
 func (p dramaVideoProfile) supportsTailFrame() bool {
@@ -1099,6 +1108,7 @@ func (s *Service) dramaModelOption(choice DramaModelChoice, capability, icon str
 			option.MaxAudios = profile.MaxAudios
 			option.MinReferenceImages = profile.MinImages
 			option.TailFrameChain = profile.supportsTailFrame()
+			option.TailFrameHardChain = profile.supportsFirstLastFrame()
 			option.VideoRatios = profile.ratios()
 			audio := profile.GenerateAudio
 			option.GenerateAudio = &audio

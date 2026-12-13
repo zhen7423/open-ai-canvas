@@ -157,10 +157,18 @@ func (r *dramaRun) createWritingTask(job *model.DramaJob, method dramaWritingMet
 	return r.createTaskWith(job, method.choice, "text", "text", prompt, r.textInput(job, system, method.step))
 }
 
+// dramaSkillSectionBudget 计算技能选章时单页（章节）的 token 上限。
+// 旧值 min(4096, room/4) 过于保守：长篇分镜/视频方法章被切成多页，选章模型常只取首页，
+// 章尾的 keyed 开关（打戏运镜锁、惊悚氛围等）随之被裁、失效。提高到 min(8192, room/2)，
+// 让中等篇幅的方法章尽量整章成页、可被一次选全；仍 ≤ room/2，保证多页能合计放进预算。
+func dramaSkillSectionBudget(room int) int {
+	return max(1, min(8192, room/2))
+}
+
 func (r *dramaRun) createSkillReadingTask(job *model.DramaJob, method dramaWritingMethod, room, inputBudget int) (*model.Task, error) {
 	header := fmt.Sprintf("【工序简报】\n工序：%s\n作品：%s\n本次任务：%s\n%s\n技能：%s（%s）\n可用于技能原文的预算为 %d tokens。\n【完整章节目录】\n", method.label, r.project.Name, job.Label, method.focus, method.skill.Name, method.skill.Path, room)
 	planningBudget := inputBudget - cloudAgentEstimatedTokens([]byte(dramaSkillReaderSystem))
-	reader, err := newDramaSkillReader(method.skill, max(1, min(4096, room/4)), planningBudget-cloudAgentEstimatedTokens([]byte(header)))
+	reader, err := newDramaSkillReader(method.skill, dramaSkillSectionBudget(room), planningBudget-cloudAgentEstimatedTokens([]byte(header)))
 	if err != nil {
 		return nil, err
 	}

@@ -25,6 +25,9 @@ import (
 const dramaTailReferenceHeader = "以上一段尾帧作为本段的开场参考。"
 const dramaTailReferenceLabel = "参考图0"
 
+// dramaTailSoftHandoffNote 在渠道不支持真首尾帧、尾帧只能作参考图软承接时提示一致性差异。
+const dramaTailSoftHandoffNote = "当前渠道尾帧为参考图软承接，跨段一致性弱于首帧硬接。"
+
 type dramaRevisionPayload struct {
 	Revision          int64  `json:"revision"`
 	NovelDialogueMode string `json:"novelDialogueMode,omitempty"`
@@ -223,6 +226,10 @@ func (preparation dramaSegmentPreparation) prepare(settings DramaSettings, draft
 		if request.TailFrameAsReference {
 			role = "reference_image"
 			header = append(header, dramaTailReferenceHeader)
+			if tailMode == protocol.DramaTailFrameReference && !profile.supportsFirstLastFrame() {
+				// 渠道本身不接首尾帧（如 TE），尾帧降级为参考图软承接，明确告知一致性差异。
+				header = append(header, dramaTailSoftHandoffNote)
+			}
 		} else {
 			header = append(header, "首帧图为上一段正片的尾帧。")
 		}

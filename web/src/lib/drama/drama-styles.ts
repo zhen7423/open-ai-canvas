@@ -1,4 +1,4 @@
-import { composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, findComposedDramaStyle, formatDramaStylePrompt, parseDramaStyleId, type DramaStyleComposition, type DramaStyleFormId, type DramaStyleThemeId } from "./style-composition";
+import { composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, DRAMA_STYLE_THEMES, findComposedDramaStyle, formatDramaStylePrompt, parseDramaStyleId, type DramaStyleComposition, type DramaStyleFormId, type DramaStyleThemeId } from "./style-composition";
 
 export { composeDramaStyleId, DEFAULT_DRAMA_STYLE_ID, DRAMA_STYLE_FORMS, DRAMA_STYLE_THEMES, parseDramaStyleId, type DramaStyleComposition, type DramaStyleFormId, type DramaStyleThemeId } from "./style-composition";
 
@@ -16,7 +16,7 @@ export type DramaStyle = {
     cover?: string;
     palette: [string, string, string];
     prompt: string;
-    /** 详情展示题材示例；生产提示词只取媒介和色彩光影。 */
+    /** 详情展示题材示例；生产提示词取媒介、色彩光影、负面约束与 concise 题材标签，world 整段与 wardrobe 仍只留选择器。 */
     detail: { medium: string; world: string; look: string; wardrobe: string; forbid: string };
 };
 
@@ -32,16 +32,16 @@ export const DRAMA_STYLE_CATEGORIES: Array<{ key: "all" | "hot" | DramaStyleCate
 ];
 
 const MEDIUM: Record<DramaStyleCategory, string> = {
-    live: "真人实拍短剧质感，电影级布光，真实皮肤纹理与毛孔，自然景深，人物面部清晰可读、表情自然生动",
-    "3d": "高品质 3D 动画渲染，建模精致，材质与光照物理可信，角色表情生动",
-    "2d": "高品质 2D 动画漫剧，线稿清晰流畅，上色干净，角色五官稳定",
-    art: "具有鲜明艺术语言的风格化画面，全剧统一笔触与材质",
+    live: "真人实拍短剧质感，电影级布光，真实皮肤纹理与毛孔，自然景深，明暗过渡自然、空气感通透，人物面部清晰可读、表情自然生动",
+    "3d": "次世代 3D CG 动画渲染，PBR 物理材质与电影级光影，美型底妆皮肤保留细腻质感，建模精致，角色表情生动",
+    "2d": "高品质 2D 动画漫剧，线稿清晰流畅，赛璐璐硬阴影上色干净，发丝分组清晰，角色五官稳定",
+    art: "具有鲜明艺术语言的风格化画面，体积光影塑造立体感，全剧统一笔触与材质",
 };
 
 const FORBID: Record<DramaStyleCategory, string> = {
-    live: "动漫化、塑料皮肤、过度磨皮、畸形手指、文字水印",
-    "3d": "真人照片质感、二次元平涂、低模与穿模、文字水印",
-    "2d": "3D 渲染感、真人照片质感、崩坏五官、文字水印",
+    live: "动漫化、塑料皮肤、过度磨皮、瓷白无毛孔、水润光滑、畸形手指、文字水印",
+    "3d": "真人照片质感、二次元平涂、塑料感、白瓷皮肤、过度磨皮、低模穿模、术语堆砌、文字水印",
+    "2d": "3D 渲染感、真人照片质感、崩坏五官、发丝糊块、文字水印",
     art: "风格混杂、畸形手指、文字水印",
 };
 
@@ -509,9 +509,9 @@ const SPECS: Spec[] = [
         tags: ["半写实", "日系", "CG", "悬疑", "灵异", "校园"],
         description: "日系 CG 级皮肤与发丝，精致二次元五官，清冷破碎氛围，男女通用，夜戏灵异尤佳。",
         palette: ["#16181d", "#5c6675", "#e6ddd2"],
-        medium: "半写实日系 3D CG 电影质感（semi-realistic 3D CG，介于纯二次元与真人之间）：实时渲染质感——UE5 级 Lumen 全局光照、光线追踪反射与 PBR 物理材质，走影视级布光而非游戏宣传片式均匀打光；人物为 6.5~7.5 头身精致二次元五官（大眼、柔和脸型，男女皆可，不限性别），皮肤带次表面散射（SSS）、发丝丝丝分明根根独立，无动漫轮廓黑线，弱化卡通感与恐怖谷；异能与能量特效（炁、系统界面光）为单色高饱和点缀，有来源有重量感，只附着在发力部位或悬浮 UI，不糊满全身与全脸；8K 细节，Arri Alexa 级宽容度与柔和肤色过渡",
+        medium: "半写实日系 3D CG 电影质感，介于二次元与真人之间：影视级布光与物理材质，皮肤保留次表面散射的通透感与细腻底妆，发丝丝丝分明，五官精致柔和、比例可信，弱化卡通轮廓线与恐怖谷；异能能量特效单色高饱和点缀，有来源有重量，只附着发力部位或悬浮界面，不糊满全身与全脸",
         world: "当代写实实景与灵异末世场景融合：校园（教室、训练馆、操场、食堂、夜路、旧楼走廊）、都市街巷与旧居、雨夜后巷、雾气笼罩的高墙城市；场景为真实照片质感，人物与实景融合度高",
-        look: "模拟 ARRI Alexa Mini LF 电影机 + Cooke 35mm 镜头，1/8 Black Pro-Mist 黑柔滤镜；低饱和清冷灰调（饱和度区间：低~中），浅景深，轻微胶片柔焦；空气中有悬浮微粒子与尘埃，光柱可见；日戏柔和漫射自然光，光比 1:3~1:5；夜戏与灵异戏切 low-key 布光——单点冷光源（路灯/手机屏/顶灯），光比 1:6~1:9，暗部保留两档层次不死黑，薄雾与奶油感散景，冷蓝黑底色上以单色点缀情绪（炁之暗红、系统之青蓝、鬼魅之猩红）；现代都市写实质感，动作连贯流畅，氛围感优先，不用鲜亮饱和的日系动画配色，不用无来源的满屏光效，不用大面积暖奶油小清新光",
+        look: "电影机浅景深与轻微胶片柔焦，低饱和清冷灰调；空气悬浮微尘、光柱可见；日戏柔和漫射自然光、明暗比克制，夜戏与灵异戏单点冷光源低照度布光、暗部保留层次不死黑，薄雾散景，冷蓝黑底色上以单色点缀情绪；现代都市写实质感，动作连贯流畅，氛围优先，不用鲜亮饱和的日系动画配色，不用无来源的满屏光效，不用大面积暖奶油小清新光",
         wardrobe: "贴合剧情的当代写实服装（校服、常服、制服），面料与褶皱细节服从 CG 质感",
         forbid: "动漫轮廓黑线、纯二次元平涂、高饱和鲜亮配色、硬光过曝、塑料皮肤、真人毛孔写真、廉价手游 CG、游戏 CG 均匀平光预览感、游戏引擎宣传片式的均匀打光、Q 版大头变形、影楼柔光磨皮、正面平视贴脸特写的塑料脸（特写须带角度：侧 45°/微俯/微仰）、发丝糊成块状、能量特效糊满全身、悬浮粒子糊成噪点、满屏无来源的放射光、大面积暖奶油日系小清新光",
     },
@@ -949,10 +949,10 @@ const SPECS: Spec[] = [
 function compile(spec: Spec): DramaStyle {
     const { medium, world, look, wardrobe, forbid, ...style } = spec;
     const detail = { medium: medium || MEDIUM[spec.category], world, look, wardrobe, forbid: `${FORBID[spec.category]}${forbid ? `、${forbid}` : ""}` };
-    return { ...style, prompt: formatDramaStylePrompt(detail), detail };
+    const themeId = presetThemes.get(spec.id);
+    const themeTag = themeId ? DRAMA_STYLE_THEMES.find((theme) => theme.id === themeId)?.name : undefined;
+    return { ...style, prompt: formatDramaStylePrompt(detail, themeTag), detail };
 }
-
-export const DRAMA_STYLES: DramaStyle[] = SPECS.map(compile);
 
 export function findDramaStyle(id: string): DramaStyle | undefined {
     return findComposedDramaStyle(id) || DRAMA_STYLES.find((style) => style.id === id);
@@ -977,6 +977,9 @@ const PRESET_THEME_GROUPS: Array<{ themeId: DramaStyleThemeId; ids: string[] }> 
 ];
 const presetThemes = new Map(PRESET_THEME_GROUPS.flatMap(({ themeId, ids }) => ids.map((id) => [id, themeId] as const)));
 const CATEGORY_FORM: Record<DramaStyleCategory, DramaStyleFormId> = { live: "realistic", "3d": "3d", "2d": "2d", art: "semi-realistic" };
+
+// DRAMA_STYLES 在 presetThemes 之后初始化：compile 需要预设→题材映射来注入 concise 题材标签。
+export const DRAMA_STYLES: DramaStyle[] = SPECS.map(compile);
 
 /** 预设只提供开始自由组合时的轴选项；未操作时仍保留原预设的完整提示词。 */
 export function getDramaStyleComposition(id: string): DramaStyleComposition | undefined {

@@ -146,7 +146,7 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
     const [language, setLanguage] = useState(draft?.settings.language ?? LANGUAGES[0]);
     const [reviewMode, setReviewMode] = useState<DramaReviewMode>(initial.reviewMode);
     const [mediaMode, setMediaMode] = useState<DramaMediaMode>(initial.mediaMode);
-    const [videoContinuity, setVideoContinuity] = useState<DramaVideoContinuity>(initial.videoContinuity ?? "scene_tail");
+    const [videoContinuity, setVideoContinuity] = useState<DramaVideoContinuity>(initial.videoContinuity ?? "tail_frame");
     const [soundMode, setSoundMode] = useState<DramaSoundMode>(initial.soundMode ?? "as_written");
     const [worldNotes, setWorldNotes] = useState(draft?.settings.worldNotes ?? "");
     // 个性化：草稿里已有的优先，其次旧 Q 版字段，最后账号默认（平台推荐方案不含个性化字段）。
@@ -725,6 +725,11 @@ function DramaCreateForm({ draft, recommendation }: { draft: DramaDraft; recomme
                             {tailFrameProblem ? (
                                 <p className="drama-cfg-note" role="alert">
                                     当前视频模型不支持图生视频，无法尾帧续接；请改用并行出片或换模型。
+                                </p>
+                            ) : null}
+                            {!tailFrameProblem && videoContinuity !== "parallel" && videoOption?.tailFrameChain ? (
+                                <p className="drama-cfg-note">
+                                    {videoOption.tailFrameHardChain ? "当前渠道尾帧作首帧硬接，跨段一致性更强。" : "当前渠道尾帧为参考图软承接，跨段一致性弱于首帧硬接。"}
                                 </p>
                             ) : null}
                         </div>

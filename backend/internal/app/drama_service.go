@@ -54,10 +54,11 @@ func (s *Service) prepareDramaCreation(userID string, projectID string, req Crea
 		req.Settings.MediaMode = DramaMediaManual
 	}
 	if req.Settings.SoundMode == "" {
-		req.Settings.SoundMode = production.SoundOnSet
+		// 新作品默认与前端创建页一致：按稿出声，避免 UI 显示与实际落库分歧。
+		req.Settings.SoundMode = production.SoundAsWritten
 	}
 	if req.Settings.VideoContinuity == "" {
-		req.Settings.VideoContinuity = DramaContinuityScene
+		req.Settings.VideoContinuity = DramaContinuityTailFrame
 	}
 	format := production.NormalizeSourceFormat(req.SourceFormat)
 	// 分集方式随设置保存；请求顶层的 episodeMode 只在设置里没写时使用。
@@ -1156,6 +1157,7 @@ func buildDramaSegmentDrafts(settings DramaSettings, meta dramaBibleMeta, shots 
 			PauseMs: settings.Storyboard.DialoguePauseMs(), CharsPerSecond: settings.Storyboard.CharsPerSecond(),
 			AverageShotSeconds: settings.Storyboard.AverageShotSeconds(),
 			Independent:        settings.parallelVideo(), Performance: settings.Storyboard.Performance, CameraMotion: settings.Storyboard.CameraMotion,
+			Personalization:    *settings.Settings.Normalized().Personalization,
 		}
 		if position > 0 {
 			input.NewScene = dramaSceneCut(shots, groupStart)

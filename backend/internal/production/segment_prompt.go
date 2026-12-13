@@ -63,6 +63,8 @@ type SegmentPromptInput struct {
 	CameraMotion int
 	// MaxChars 是撰写正文的目标字符数上限（视频模型上限扣除系统追加的参考图说明与余量）；0 表示不限。
 	MaxChars int
+	// Personalization 是作品六开关；视频工序按此注入心声/打戏/惊悚/语气/插入场条件行，供视频技能 keyed 段消费。
+	Personalization Personalization
 }
 
 const (
@@ -134,6 +136,40 @@ func segmentClock(ms int64) string {
 func secondsText(ms int64) string {
 	seconds := fmt.Sprintf("%.2f", float64(ms)/1000)
 	return strings.TrimSuffix(strings.TrimRight(seconds, "0"), ".")
+}
+
+// stagingPositionPrefixes 是分镜技能规定的起幅站位句式开头（画面位置＋依托物＋朝向＋视线落点，四项用·分隔）。
+var stagingPositionPrefixes = []string{"画面左侧", "画面右侧", "画面中央", "画面左", "画面右", "画面中", "画面前景"}
+
+// segmentOpeningStaging 从本段首镜起幅里按固定句式抽出逐人站位行，供布局章锁定画面左右与轴线，
+// 让续接镜沿同一站位不重摆。只认技能规定的固定句式（≥3 个·分隔的四项）；解析不到时返回空，布局章退回通用说明。
+func segmentOpeningStaging(imagePrompt string) []string {
+	// 人物之间用分号/句号分隔；逗号紧接“画面方位”时也视为下一人。视线落点内部的逗号不带“画面＋方位”前缀，不会被误切。
+	normalized := imagePrompt
+	for _, pos := range []string{"左", "右", "中"} {
+		normalized = strings.ReplaceAll(normalized, "，画面"+pos, "；画面"+pos)
+		normalized = strings.ReplaceAll(normalized, ",画面"+pos, "；画面"+pos)
+	}
+	var lines []string
+	seen := map[string]bool{}
+	for _, clause := range strings.FieldsFunc(normalized, func(r rune) bool { return r == '；' || r == ';' || r == '。' || r == '\n' || r == '\r' }) {
+		start := -1
+		for _, prefix := range stagingPositionPrefixes {
+			if i := strings.Index(clause, prefix); i >= 0 && (start < 0 || i < start) {
+				start = i
+			}
+		}
+		if start < 0 {
+			continue
+		}
+		line := strings.TrimRight(strings.TrimSpace(clause[start:]), "，,；;。 ")
+		if strings.Count(line, "·") < 3 || seen[line] {
+			continue
+		}
+		seen[line] = true
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // SegmentVideoPrompt 把一个剧情段组装成可整段生成的多镜头视频提示词：
@@ -242,6 +278,14 @@ func SegmentVideoPrompt(in SegmentPromptInput) string {
 	}
 	if len(scenes) > 0 {
 		b.WriteString("空间锁定：" + strings.Join(scenes, "；") + "。\n")
+	}
+	if len(in.Shots) > 0 {
+		if staging := segmentOpeningStaging(in.Shots[0].ImagePrompt); len(staging) > 0 {
+			b.WriteString("本段开场站位（按首镜起幅锁定画面左右与轴线，续接镜沿此不重摆）：\n")
+			for _, line := range staging {
+				b.WriteString("· " + line + "\n")
+			}
+		}
 	}
 	b.WriteString("按各镜的起幅、动作和机位呈现可见主体，沿地标保持轴线、画面左右与运动方向。角色参考图只用于核对出镜时的外形，画外来声保持在画外。\n")
 

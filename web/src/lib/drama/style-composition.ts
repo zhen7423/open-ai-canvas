@@ -29,31 +29,31 @@ export const DRAMA_STYLE_FORMS: readonly StyleForm[] = [
         name: "2D 动画",
         description: "清晰线稿、平面上色",
         category: "2d",
-        medium: "高品质 2D 动画漫剧，线稿清晰流畅，赛璐璐上色干净，二维色块塑造光影，角色五官稳定",
-        forbid: "真人照片质感、3D 渲染感、崩坏五官、文字水印",
+        medium: "高品质 2D 动画漫剧，线稿清晰流畅，赛璐璐两到三阶硬阴影塑造光影，发丝分组清晰，色块干净，角色五官稳定，卡通渲染派光学",
+        forbid: "真人照片质感、3D 渲染感、崩坏五官、发丝糊块、文字水印",
     },
     {
         id: "3d",
         name: "3D 动画",
         description: "立体建模、材质光照",
         category: "3d",
-        medium: "高品质 3D 动画渲染，立体建模精致，材质与光照物理可信，角色表情自然生动，全剧保持一致的模型比例",
-        forbid: "真人照片质感、二维平涂、低模与穿模、文字水印",
+        medium: "次世代 3D CG 动画渲染，PBR 物理材质与电影级光影，美型底妆皮肤保留细腻质感，建模精致，角色表情自然生动，全剧模型比例一致，明暗对比鲜明、偏暗黑战斗派光学",
+        forbid: "真人照片质感、二维平涂、塑料感、白瓷皮肤、过度磨皮、低模穿模、术语堆砌、文字水印",
     },
     {
         id: "realistic",
         name: "写实",
         description: "真人质感、自然细节",
         category: "live",
-        medium: "真人影视写实质感，自然皮肤纹理与毛孔，可信的真实材质，电影级布光，人物表情自然生动",
-        forbid: "动漫化、塑料皮肤、过度磨皮、畸形手指、文字水印",
+        medium: "真人影视写实质感，自然皮肤纹理与毛孔，电影级布光、高光克制、暗部保留层次，明暗过渡自然、空气感通透，表演克制内敛，人物表情自然生动，偏暗黑战斗派光学",
+        forbid: "动漫化、塑料皮肤、过度磨皮、瓷白无毛孔、水润光滑、畸形手指、文字水印",
     },
     {
         id: "semi-realistic",
         name: "半写实",
         description: "真实比例、绘画塑形",
         category: "art",
-        medium: "半写实数字绘画，人物结构与物体比例可信，光影塑造体积，保留细腻绘画笔触与适度造型简化，全剧笔触统一",
+        medium: "半写实数字绘画，人物结构与比例可信，体积光影塑造立体感，保留细腻绘画笔触与适度造型简化，全剧笔触统一，卡通渲染派光学",
         forbid: "真人照片质感、夸张卡通比例、纯平面色块、畸形手指、文字水印",
     },
 ];
@@ -189,8 +189,13 @@ export function composeDramaStyleId(formId: DramaStyleFormId, themeId: DramaStyl
 
 export const DEFAULT_DRAMA_STYLE_ID = composeDramaStyleId("realistic", "urban");
 
-export function formatDramaStylePrompt({ medium, look }: Pick<DramaStyle["detail"], "medium" | "look">): string {
-    return `表现形式：${medium}。色彩光影：${look}`;
+// 生产提示词取媒介＋色彩光影，并注入负面约束（forbid）与 concise 题材标签（theme.name）。
+// 题材行格式恰为「题材：X」，供后端分集/分镜 keyed 段消费；world 整段描述与 wardrobe 仍只留选择器，避免预设场景示例污染每条出图提示词。
+export function formatDramaStylePrompt({ medium, look, forbid }: Pick<DramaStyle["detail"], "medium" | "look" | "forbid">, themeTag?: string): string {
+    let prompt = `表现形式：${medium}。色彩光影：${look}`;
+    if (themeTag) prompt += `。题材：${themeTag}`;
+    if (forbid) prompt += `。禁止：${forbid}`;
+    return prompt;
 }
 
 const composedStyles = new Map<string, DramaStyle & { composition: DramaStyleComposition }>();
@@ -207,7 +212,7 @@ for (const form of DRAMA_STYLE_FORMS) {
             palette: theme.palette,
             detail,
             composition: { formId: form.id, themeId: theme.id },
-            prompt: formatDramaStylePrompt(detail),
+            prompt: formatDramaStylePrompt(detail, theme.name),
         });
     }
 }

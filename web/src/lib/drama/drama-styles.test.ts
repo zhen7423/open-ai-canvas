@@ -12,7 +12,8 @@ test("every category has styles and prompts fit the server limit", () => {
     for (const category of DRAMA_STYLE_CATEGORIES) assert.ok(filterDramaStyles(category.key, "").length > 0, category.label);
     for (const style of DRAMA_STYLES) {
         assert.ok(style.prompt.length <= 1200, style.name);
-        for (const example of [style.detail.world, style.detail.wardrobe, style.detail.forbid]) assert.ok(!style.prompt.includes(example), style.name);
+        for (const example of [style.detail.world, style.detail.wardrobe]) assert.ok(!style.prompt.includes(example), style.name);
+        assert.ok(style.prompt.includes(style.detail.forbid), `${style.name}: forbid 负面约束应注入生产提示词`);
     }
 });
 
@@ -22,7 +23,8 @@ test("the palace preset carries its photographic look into production while scen
     assert.match(style.detail.wardrobe, /织锦华服/);
     assert.match(style.prompt, /真人实拍/);
     assert.match(style.prompt, /墨绿/);
-    assert.doesNotMatch(style.prompt, /宫墙|琉璃瓦|帷幔|烛台|华服|步摇|头冠|禁止/);
+    assert.doesNotMatch(style.prompt, /宫墙|琉璃瓦|帷幔|烛台|华服|步摇|头冠/);
+    assert.match(style.prompt, /禁止：/);
     assert.doesNotMatch(findDramaStyle("3d-mecha")!.prompt, /机甲|推进器/);
 });
 

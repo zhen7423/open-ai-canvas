@@ -1001,6 +1001,8 @@ type DramaModelOption struct {
 	MinReferenceImages int `json:"minReferenceImages,omitempty"`
 	// TailFrameChain 是模型是否可使用上一段尾帧续接。
 	TailFrameChain bool `json:"tailFrameChain,omitempty"`
+	// TailFrameHardChain 是模型能否把上一段尾帧作为真正的首帧硬接；false 时尾帧只能作参考图软承接（如 cangyuan-seedance-te），跨段一致性较弱。
+	TailFrameHardChain bool `json:"tailFrameHardChain,omitempty"`
 	// VideoRatios 仅视频模型：能准确给出的作品画幅；不含作品画幅的模型不能用于该作品。
 	VideoRatios []string `json:"videoRatios,omitempty"`
 	// GenerateAudio 仅视频模型：是否同步生成对白与音效；false 时段视频没有声音。

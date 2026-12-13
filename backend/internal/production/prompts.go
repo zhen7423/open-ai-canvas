@@ -84,6 +84,22 @@ func RenderStylePrompt(text string) string {
 	return "表现形式：" + strings.TrimPrefix(fields[1], "表现形式：") + "。色彩光影：" + fields[2]
 }
 
+// StyleThemeWorld 从画风提示词中提取题材世界（「题材：X」段），供分集写作注入稳定的「题材：X」行。
+// C2 的画风预设把题材世界写进 StylePrompt，这里只读取该段、不新增用户设置；读到句号或换行即止。
+// 旧五栏的「题材场景：」不含连续的「题材：」，不会被误匹配。
+func StyleThemeWorld(stylePrompt string) string {
+	const marker = "题材："
+	index := strings.Index(stylePrompt, marker)
+	if index < 0 {
+		return ""
+	}
+	value := stylePrompt[index+len(marker):]
+	if cut := strings.IndexAny(value, "。\r\n"); cut >= 0 {
+		value = value[:cut]
+	}
+	return strings.TrimSpace(value)
+}
+
 // AspectRatios 是作品可选的画幅，第一个是未填写时的默认值。
 var AspectRatios = []string{"9:16", "16:9", "1:1", "3:4", "4:3"}
 
@@ -230,6 +246,21 @@ func personalizationLines(p Personalization) string {
 	return AutoDesignLine(p.AutoDesign) + CombatEnhanceLine(p.CombatEnhance) + ThrillerAtmosphereLine(p.ThrillerAtmosphere) + DialogueToneTagLine(p.DialogueToneTag) + InsertSceneDoubleLine(p.InsertSceneDouble)
 }
 
+// VideoContinuityLine 把本集剧情段的衔接方式写成一行事实，与素材稿首行同源（见 SegmentVideoPrompt 的 Independent/FirstFrame）。
+// mode 取值与 app.DramaContinuity* 一致：parallel 并行独立、scene_tail 同场尾帧续接换场断开、tail_frame 逐段尾帧续接。
+// 空串（早于该设置创建或未传）返回空，分镜提示词与以前逐字相同，技能按“每镜都可能是段首镜”的默认兜底。
+func VideoContinuityLine(mode string) string {
+	switch mode {
+	case "parallel":
+		return "【段间衔接】本集各段并行独立生成，互不依赖、不带上一段画面：每段起幅须自足，段与段之间不假设空间与站位延续。\n"
+	case "scene_tail":
+		return "【段间衔接】本集同场各段以上一段尾帧续接、换场处断开重建：同场段首镜承接上一段尾帧即可，换场段首镜重新建立空间与站位。\n"
+	case "tail_frame":
+		return "【段间衔接】本集第2段起以上一段尾帧作首帧、按顺序续接：段首镜承接上一段尾帧即可，不必重建空间。\n"
+	}
+	return ""
+}
+
 // BibleSystemPrompt 约束全书设定建档的输出结构。
 func BibleSystemPrompt() string {
 	return "你是资深短剧总编剧与美术指导。你阅读网络小说，为改编短剧建立“作品圣经”。" + jsonOnly
@@ -243,6 +274,10 @@ func writingSkillBlock(skill *WritingSkill, usage string) string {
 }
 
 // BiblePrompt 基于抽样后的全书文本建立角色、场景与整体风格；skill 不为空时按技能的方法提取。
+//
+// appearance 的分阶段契约（与技能 checker 对齐）：Bible 阶段允许入镜角色 appearance 留空，
+// 由 LateAsset 在镜头用到该角色时即时补全；但 LateAsset 补全后，入镜角色的 appearance 必须非空
+// （checker 在出图前硬校验），否则定妆/分镜图无据可依。Bible 留空是过程态，不是终态。
 func BiblePrompt(title string, settings Settings, chapters []Chapter, maxChars int, skill *WritingSkill) string {
 	settings = settings.Normalized()
 	var b strings.Builder
@@ -382,6 +417,9 @@ func PlanPrompt(title string, settings Settings, bibleSummary string, batch []Ch
 	settings = settings.Normalized()
 	var b strings.Builder
 	fmt.Fprintf(&b, "作品：%s\n单集时长：约 %d 秒\n下一集编号：%d\n", title, settings.EpisodeSeconds, nextEpisode)
+	if themeWorld := StyleThemeWorld(settings.StylePrompt); themeWorld != "" {
+		fmt.Fprintf(&b, "题材：%s\n", themeWorld)
+	}
 	if previousCliffhanger != "" {
 		fmt.Fprintf(&b, "上一集结尾悬念：%s\n", previousCliffhanger)
 	}
@@ -469,6 +507,8 @@ type ScriptContext struct {
 	Skill *WritingSkill
 	// OutputBudgetTokens 是分镜正文可用的输出 token 上限（已扣除思考预留）。0 表示未知，不收紧镜数。
 	OutputBudgetTokens int
+	// VideoContinuity 是本集剧情段视频的衔接方式（parallel/scene_tail/tail_frame），与素材稿同源；空串不注入说明行。
+	VideoContinuity string
 }
 
 // scriptShotOutputTokens 是单镜输出的保守 token 估算（约 260 字正文 ×1.5 + JSON 字段与结构开销），
@@ -490,10 +530,16 @@ func ScriptPrompt(ctx ScriptContext) string {
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "作品：%s\n第 %d 集《%s》\n画幅：%s · 单集约 %d 秒 · 对白语言：%s\n视觉风格：%s\n画面规则：%s\n\n", ctx.Title, ctx.EpisodeNumber, ctx.EpisodeTitle, settings.AspectRatio, settings.EpisodeSeconds, settings.Language, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), firstNonEmpty(RenderStylePrompt(ctx.VisualRules), "保持全剧统一"))
+	fmt.Fprintf(&b, "作品：%s\n第 %d 集《%s》\n画幅：%s · 单集约 %d 秒 · 对白语言：%s\n视觉风格：%s\n画面规则：%s\n", ctx.Title, ctx.EpisodeNumber, ctx.EpisodeTitle, settings.AspectRatio, settings.EpisodeSeconds, settings.Language, firstNonEmpty(RenderStylePrompt(settings.StylePrompt), "写实电影感"), firstNonEmpty(RenderStylePrompt(ctx.VisualRules), "保持全剧统一"))
+	// B6：题材注入行格式恰为「题材：X」，供技能分集 keyed 段消费；题材世界来自现有画风预设（经 StylePrompt 透传），不新增设置。
+	if themeWorld := StyleThemeWorld(settings.StylePrompt); themeWorld != "" {
+		fmt.Fprintf(&b, "题材：%s\n", themeWorld)
+	}
+	b.WriteString("\n")
 	fmt.Fprintf(&b, "本集大纲：%s\n开场钩子：%s\n结尾悬念：%s\n\n", firstNonEmpty(ctx.Synopsis, "以原文为准"), firstNonEmpty(ctx.Hook, "以原文为准"), firstNonEmpty(ctx.Cliffhanger, "以原文为准"))
 	b.WriteString(InnerVoiceLine(settings.Personalization.InnerVoiceMode, true))
 	b.WriteString(personalizationLines(*settings.Personalization))
+	b.WriteString(VideoContinuityLine(ctx.VideoContinuity))
 	b.WriteString(writingSkillBlock(ctx.Skill, structuredSkillUsage))
 	if ctx.WorldDirection != "" {
 		b.WriteString("【作品世界锚卡】\n" + ctx.WorldDirection + "\n")

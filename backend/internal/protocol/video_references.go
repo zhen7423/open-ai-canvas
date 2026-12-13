@@ -80,6 +80,18 @@ func (rule VideoReferenceContract) valid() bool {
 	return videoReferenceReaders[rule.Layout] != nil && strings.Count(rule.Token, "{n}") == 1
 }
 
+// SupportsFirstLastFrame 报告该渠道的参考图布局能否携带真正的首帧/尾帧（first_frame/last_frame
+// 角色，硬接）。凡是把每张图都强制塞进纯参考图槽位的布局，都无法表达首尾帧角色，上一段尾帧只能
+// 作为参考图软承接。未声明布局（nil/空）视为不限制，沿用旧行为。
+func (rule VideoReferenceContract) SupportsFirstLastFrame() bool {
+	switch rule.Layout {
+	case "legacy-reference-image-urls", "reference-only-images", "input-reference-images",
+		"input-reference", "role-images", "role-reference-images", "inputs-images":
+		return false
+	}
+	return true
+}
+
 func (rule *VideoReferenceContract) DramaTailFrameMode(model string) string {
 	if rule == nil || len(rule.Models) > 0 && rule.Models[model] == 0 && rule.DramaTailFrame != DramaTailFrameParallel {
 		return ""
