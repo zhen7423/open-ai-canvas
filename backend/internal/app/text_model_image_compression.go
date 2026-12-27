@@ -28,6 +28,7 @@ import (
 
 	_ "golang.org/x/image/webp"
 
+	"yingce/backend/internal/imagelimit"
 	"yingce/backend/internal/model"
 )
 
@@ -204,7 +205,7 @@ func compressImageForTextModel(data []byte, mimeType string, limit int64) textMo
 	if limit <= 0 || int64(len(data)) <= limit {
 		return unchanged
 	}
-	source, _, err := image.Decode(bytes.NewReader(data))
+	source, _, err := imagelimit.DecodeLimited(bytes.NewReader(data), textModelImageCompressionMaxInput, imagelimit.MaxReferencePixels)
 	if err != nil {
 		return unchanged
 	}

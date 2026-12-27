@@ -5,6 +5,37 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 供应商音色绑定
+
+独立迁移 `yingceSchemaMigrations` v7 增加 `voice_provider_bindings`，主迁移版本不变。升级前备份数据库和设置加密密钥，按部署流程执行 `migrate-schema up` 与 `verify`。SQLite 迁往 PostgreSQL 的复制与验证清单包含该表。旧版本可能拒绝新迁移记录，回滚时需使用匹配的备份。回滚本地库不会撤销供应商已创建的音色或费用。
+
+- `voice_profiles` 继续保存用户、名称和试听资源。托管档案的 `provider` 为 `managed`，`voice_key` 为 `profile:<本地档案 ID>`。原有上传样本与内置声音不迁移。
+- `voice_provider_bindings.profile_id` 使用创建任务 ID。向上游提交创建前先占位，此时 `remote_id` 为空，不能选用。成功后用一个事务写入远端 ID、首次激活期限和档案。同一渠道、协议和非空远端 ID 的组合唯一。执行结果不明时保留占位，避免重复创建。
+- `connection_ref` 沿用任务的渠道连接指纹。更换地址、请求头、密钥或设置加密密钥会影响已有音色匹配。切换前应核对渠道和上游账号。
+- `system_settings` 中 `voice-price:<渠道模型 ID>` 保存设计和克隆的按次价格，单位为微积分。订单和任务沿用现有表。
+
+## 素材解析记录
+
+独立迁移 `yingceSchemaMigrations` v6 创建 `media_parse_logs`。升级时执行 `migrate-schema up` 和 `verify`，主迁移版本不变。SQLite 迁往 PostgreSQL 时，复制和校验步骤均包含该表。
+
+每次提交以用户 ID 和请求标识联合去重。记录包含平台、媒体类型、状态、订单号、实收微积分、耗时和失败原因。按用户与创建时间、状态与创建时间建立索引，用于统计每日用量和回收中断请求。
+
+解析配置存放在 `system_settings` 的 `workbench.media-parse.v1` 项，密钥沿用站点设置加密机制。登记请求与预留通用积分在同一事务中完成。访问解析服务期间不持有数据库锁。结果写入与结算或退款在另一事务中完成。超过 5 分钟仍未完成的请求由后台回收，免费请求只记用量。
+
+## 积分来源分桶（Schema 132）
+
+版本 132 `credit_source_buckets` 为个人通用积分余额增加来源分桶。`credit_accounts` 新增非空默认 0 的 `gift_available_microcredits`、`gift_reserved_microcredits`、`topup_available_microcredits`、`topup_reserved_microcredits`、`legacy_available_microcredits`、`legacy_reserved_microcredits`；`billing_orders` 新增非空默认 0 的 `gift_reserved_microcredits`、`topup_reserved_microcredits`、`legacy_reserved_microcredits`。账户通用余额满足 `gift + topup + legacy = available_microcredits`、`gift_reserved + topup_reserved + legacy_reserved = reserved_microcredits`；在途订单（`reserved` / `running` / `uncertain`）的通用预留满足 `gift_reserved + topup_reserved + legacy_reserved = reserved_amount_microcredits - image_reserved_microcredits - video_reserved_microcredits`（缺失 `reserved_amount_microcredits` 时用 `amount_microcredits`；差额为负时通用预留按 0 计）。
+
+入账来源按真实业务分类：非会员商品的支付充值记 `topup`；会员赠送、注册奖励、签到奖励和邀请返佣记 `gift`；兑换码通用部分、管理员调账、团队划转以及无法确认来源的余额记 `legacy`。图片/视频专享兑换仍只增加对应专享池；团队资金池和成员账户的通用余额全部记入 `legacy`。
+
+通用余额扣减顺序为 `gift` → `topup` → `legacy`。预留时按同样顺序拆分并写入订单的三个来源预留字段；结算按来源消耗预留，补扣继续按来源顺序扣减可用余额，允许透支的场景只把通用池的透支差额记入 `legacy`。取消、整单退款和结算释放按订单预留的来源拆分退回到原来源，部分结算与多退少补不会把赠送余额变成充值余额。转账、管理员负向调账和兑换码同样维持分桶之和等于总额。
+
+迁移只增加列并做一次性旧数据回填：所有既有账户的通用可用/冻结余额整体迁入 `legacy_available_microcredits` / `legacy_reserved_microcredits`，不根据累计流水反推来源；未结订单（`reserved` / `running` / `uncertain`）的通用预留整体记为 `legacy_reserved_microcredits`，已结和已退款订单保持不变。回填以“该账户或订单的全部分桶列均为 0”为条件，重复执行不会覆盖已写入的分桶，迁移前后账户的可用与冻结总额不变。SQLite 与 PostgreSQL 均适用。升级前备份数据库，运行新版 `migrate-schema up` 和 `migrate-schema verify`；回退旧程序需恢复升级前备份，否则旧程序会因 Schema 版本高于自身支持范围而拒绝连接。
+
+## 短剧集警告（Schema 127）
+
+版本 127 为 `drama_episodes` 增加 `warning` 文本列。它保存可以继续使用剧本时的非阻断诊断，例如改编台词出处待复核或部分分镜被忽略。`error` 仍只表示阻止本集继续制作的失败，调度器不会因为 `warning` 自动重试或暂停作品。升级前备份数据库，再运行新版 `migrate-schema up` 和 `migrate-schema verify`。
+
 ## 可续跑的支付对账（Schema 125）
 
 版本 125 `payment_reconciliation_bill_import` 将对账明细表的商户订单号、渠道交易号和币种改为文本，保留渠道原值。新增 `provider_paid_at` 和 `checked_at`，用于从已导入明细继续核对。
@@ -20,6 +51,12 @@ description: 影策后端核心持久化表与状态边界
 `canvas_transfer_exports` 保存作者、模式、领取凭证摘要、冻结快照、资源索引、开关与过期时间；默认有效 30 天。关闭后压缩快照并释放保留引用，不删除接收方资源。`canvas_transfer_imports` 保存接收方、唯一请求标识、请求摘要、快照、稳定 ID 映射、目标及 revision、已上传文件、结果和错误原因；账号与请求标识构成唯一索引。提交在同一事务登记资产、版本、表现、资源和画布。
 
 文件访问先校验账号 Resource，再由对象解析实际位置。删除 worker 在对象锁内确认全局资源和有效保留引用，标记 deleting 后才能清理文件；失败允许重试，不重新开放领取。逻辑容量在账号内按独立对象去重，有效包独占保留仍计入作者容量；物理容量按对象去重。关闭和到期仅阻止新的领取，成功导入的账号副本持续持有文件。
+
+## 历史平台资源对象补齐（Schema 133）
+
+版本 133 `resource_objects_backfill` 重新运行幂等 `migrateResourceObjects`，为当前 `ready`、`object_key` 非空且 `object_id` 为空的受信任本地和平台位置资源建立 `resource_objects` 绑定；个人 OSS、归属不明和仍有未完成补传任务的本地文件保持未绑定，不搬动或删除文件。
+
+普通上传在 `SaveResourceWithinStorageLimit` 提交就绪状态的同一事务内，按相同归属规则建立或复用 `ResourceObject` 并写入 `resources.object_id`。容量拒绝、保存失败或上传会话消费失败都会整体回滚，不留下对象行或提前消费预留；之后的普通上传可被历史平台存储迁移候选直接扫描。升级前备份数据库，再运行新版 `migrate-schema up` 和 `migrate-schema verify`。
 
 ## 任务素材引用（Schema 124）
 
@@ -136,7 +173,7 @@ unzip database-backup.zip -d database-backup
 
 | 表 | 归属与约束 |
 | --- | --- |
-| `teams`、`team_memberships`、`team_invitations` | 有效成员和待处理邀请分别按团队、用户唯一。离队保留历史成员关系；再加入生成新关系，不能继承旧账户。 |
+| `teams`、`team_memberships`、`team_invitations` | `teams.status` 支持 `active` 和 `deleted`（软解散，无新增表或迁移；解散时保留画布、素材、订单、流水与成员历史供审计，结束全部活跃成员关系并撤回待处理邀请）。有效成员和待处理邀请分别按团队、用户唯一。离队保留历史成员关系；再加入生成新关系，不能继承旧账户。 |
 | `credit_accounts`、`credit_transfers` | 账户主键为 `id`。`personal` 按用户、`team_pool` 按团队、`team_member` 按成员关系建账。划拨关联转出、转入账户和两条相反的流水，同一操作者在同一团队的幂等键唯一。 |
 | `credit_ledger_entries`、`billing_orders` | 流水增加 `account_id`，订单增加 `billing_account_id`。历史个人记录补上 `personal:` 加用户 ID。团队订单记录成员关系、收费上限、真实用量、封顶前应收 `uncapped_amount_microcredits` 和实收。历史订单该新增金额默认为 0，不反推旧账。 |
 | `canvas_projects`、`creation_conversations`、`tasks` | 个人内容归属键是账号 ID；团队使用 `t:` 加空间 ID。它不是登录身份或付款人。任务 `submission_hash` 识别同一次提交。 |
@@ -498,7 +535,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 
 支付成功时 `CompletePaymentOrder` 在同一事务内按订单类型写积分流水或扩容记录，然后把订单置为 `credited`（表示“权益已发放”）。到期不需要后台任务，查询时按 `revoked_at IS NULL AND starts_at <= now AND (expires_at IS NULL OR expires_at > now)` 过滤。
 
-`user_storage_states`（主键 `user_id`）只有 `over_limit_since`：首次观察到已用容量超过有效容量时写入，回落到容量以内时清空。观察点是用量接口和只读守卫，管理端查看不写入。超额后立即暂停上传和媒体生成；`over_limit_since` 起 7 天后账号进入只读，见 [HTTP API](/docs/backend/http-api) 的“存储容量与只读”。
+`user_storage_states`（主键 `user_id`）只有 `over_limit_since`：首次观察到已用容量超过有效容量时写入，回落到容量以内时清空。观察点是用量接口和只读守卫，管理端查看不写入。超额后暂停新的上传和媒体生成，但当前已准入的一次主动上传可以完成越线；`over_limit_since` 起 7 天后账号进入只读，见 [HTTP API](/docs/backend/http-api) 的“存储容量与只读”。
 
 ## 生成作品的本地兜底与对象存储补传（Schema 70）
 
@@ -529,7 +566,7 @@ SQLite 写事务与 PostgreSQL 行锁串行化同一对话的修订检查；读�
 | --- | --- | --- |
 | `drama_productions` | 每个项目一行的控制面：`status`（draft/running/paused/completed）、全剧阶段 `stage`、作品设置 `settings_json`、作品圣经摘要 `bible_json`、预算与已用积分、分集游标 `plan_cursor` / `plan_done`、样片确认 `sample_approved`、参考图放行 `assets_released`、暂停原因 | 主键 `project_id`；用户操作只写状态、设置、预算与确认列；调度循环只写进度列，状态变更带 `status = running` 条件 |
 | `drama_casts` | 全剧设定：角色（`kind=character`，含别名、外貌与声线 `voice_instructions`）、关键道具（`kind=prop`）和场景（`kind=scene`），当前参考图 `image_resource_id` 与状态 | 作品圣经建档；剧本里首次出现的人物、道具或地点即时建档，按标准名与别名归并；锁定后不再重新生成 |
-| `drama_episodes` | 集标题、大纲、钩子、悬念、素材类型 `source_format`（Schema 73）、阶段（queued → script → prompts → review → video → render → done）、`approved`（逐集确认模式下已确认本集提示词）、`media_released`、错误、成片资源、`final_stale`、`revision` | `(project_id, number)` 唯一；用户修改递增 `revision`，调度写入以 `revision` 为条件 |
+| `drama_episodes` | 集标题、大纲、钩子、悬念、素材类型 `source_format`（Schema 73）、阶段（queued → script → prompts → review → video → render → done）、`approved`（逐集确认模式下已确认本集提示词）、`media_released`、错误、非阻断警告 `warning`（Schema 127）、成片资源、`final_stale`、`revision` | `(project_id, number)` 唯一；用户修改递增 `revision`，调度写入以 `revision` 为条件；`warning` 不计入失败重试 |
 | `drama_shots` | 镜头脚本：剧情段 `segment_index` / `segment_title`、场景与场景设定 `scene_cast_id`、出场角色 `cast_ids_json`、关键道具 `prop_ids_json`、说话人、台词、动作、景别、运镜、转场 `transition`、时长、起幅画面 `image_prompt`、运动描述 `video_prompt`、原文出处 | 镜头只是撰写段提示词的素材，不产出媒体；修改后所在段的提示词与视频标记过期 |
 | `drama_segments` | 剧情段：模型撰写的完整视频提示词 `video_prompt`、撰写状态 `prompt_status`（空串待撰写、`running`、`ready`、`stale`、`conflict`、`review`、`failed`）与 `prompt_error`、撰写时的秒数 `prompt_seconds`、用户改写 `video_prompt_override`、按段视频模型 `video_model_json`、用户指定的参考图 `reference_cast_ids_json`（Schema 74）、视频状态 `video_status`、`video_resource_id`、`video_seconds`、`video_error`、本段视频最后一帧 `tail_frame_resource_id`、`revision` | `(episode_id, segment_index)` 唯一；剧本写入时建行，重新改编时重建；结果按 `revision` 条件写入，过期结果作废；某段视频变化会让后续已生成的段过期（它们承接的是旧最后一帧） |
 | `drama_takes` | 历史版本：设定参考图（`cast`）、剧情段视频（`video`，`owner_id` 为段 ID）与单集成片（`final`） | `(owner_id, kind)` 内递增 `version`；版本始终入库 |
@@ -591,13 +628,15 @@ Schema 53 新增 `login_logs`，新库初始化、既有库升级和 SQLite → 
 ## 注册与登录配置
 `system_settings` 的 `registration` 键保存注册开关与服务协议：`enabled`、`agreementTitle`、`agreementContent`，以及登录注册打开方式 `loginMode`（`modal` 弹窗 / `page` 独立页面）、注册邮箱开关 `emailRequired`（缺失按 `false`）与 `emailVerificationRequired`（缺失按 `true`）。关闭验证时注册写入的 `users.email` 不带 `email_verified_at`。`loginMode` 缺失时按 `modal` 读取，旧记录无需迁移；不新增结构迁移，不改变全局 schema 版本。
 
-## 分片上传预留
+## 上传存储预留与跨线资格
 
-Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`expires_at`。创建会话时在数据库事务内检查并行会话数、现有资源容量、未到期预留和每日上传用量，更新既有 `user_daily_upload_usages` 后插入预留。SQLite 先取得写锁，PostgreSQL 使用账号级事务 advisory lock。
+Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`expires_at`。Schema 131 增加 `kind`、`allow_cross_limit` 和 `upload_storage_locks`。普通上传、URL 导入、重试、分片会话、生成结果和已完成上传的幂等重放都在数据库事务内写预留；SQLite 先 upsert `upload_storage_locks` 取得真实写锁，PostgreSQL 使用账号级事务 advisory lock。
 
-资源变为 ready 与删除对应预留在同一事务中提交；普通资源上传及生成结果的容量提交也使用同一锁，并计入分片预留。沿用 `UserStoredFileBytes` 的 ready 物理对象去重口径，不改变容量配置。跨 UTC 日期完成时重新预留当天日额度并释放原日额度，失败则整体回滚。
+上传与分片共享账号唯一的跨线资格：事务内按 `UserStoredFileBytes` 的实际占用和未到期预留计算，未超限时允许当前逻辑文件越过容量线，并在该预留上写入 `allow_cross_limit`；已有跨线预留或已超额时拒绝新的上传预留。恰好填满容量不取得跨线资格。`kind=generated` 的生成输出始终严格拒绝等于或超过容量的写入；`kind=replay` 的幂等重放持有 0 字节，不占日额度，也不重复消耗跨线资格。
 
-预留有效期 90 分钟。失败或会话删除时释放原日额度；再次创建该账号会话时清理已到期预留。进程重启不批量删除其他实例的预留。分片文件与路由会话仍在本机，需要粘性路由；崩溃后的残片需要部署侧临时目录清理策略，未增加跨实例文件恢复或启动时全局清扫。
+资源变为 ready 与删除对应预留在同一事务中提交，沿用 `UserStoredFileBytes` 的 ready 物理对象去重口径。有效上传/分片预留即使在其他已准入预留之后提交也会被兑现，避免文件已落库却因剩余空间变化失败；未预留的直接写入仍按严格容量检查并扣除其他有效预留。跨 UTC 日期完成时重新预留当天日额度并释放原日额度，失败则整体回滚。
+
+分片预留有效期 90 分钟，普通上传与生成预留 60 分钟。失败、取消、会话删除或过期时释放原日额度并删除预留；事务创建预留前清理该账号已到期行。进程重启不批量删除其他实例的预留。分片文件与路由会话仍在本机，需要粘性路由；崩溃后的残片需要部署侧临时目录清理策略，未增加跨实例文件恢复或启动时全局清扫。
 
 ## 更新公告配置
 
@@ -627,7 +666,9 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 
 `auth_sessions.reauthenticated_at` 记录当前会话的 Linux.do 重新核验时间，有效 5 分钟；`o_auth_states.reauth_user_id/reauth_session_id` 绑定发起重新核验的账号及会话。重新核验只允许原绑定的第三方身份，不创建账号或新登录会话。`auth_verifications.session_id/credential_hash` 将 `profile_email` 用途的验证码绑定到当前用户、当前会话和密码状态。密码、邮箱修改及旧会话撤销在同一事务提交；登录会话签发同时检查账号凭据，阻止并发旧密码登录在撤销之后再创建会话。升级执行 `migrate-schema up` / `verify`，禁止手工修改既有迁移记录。
 
-当前结构版本为 9001（本分支自建表使用 9000 起的保留段）；上游 v1.6.9 新增版本 58 `agent_memory_proposals`（建 `agent_lessons`、`agent_memory_settings`、`agent_memory_proposals`、`agent_memory_revisions` 四表，结构见本页首节），v1.6.9.1 新增版本 59 `channel_model_protocol_length`（`channel_models.protocol` 由 `varchar(32)` 扩为 `varchar(64)`，允许 33 字符的 MediaKit 协议 ID，保留既有记录）与版本 60 `user_feedbacks`（反馈插件主体表），v1.7.0～v1.7.1 新增版本 61～68 与 71 的短剧流水线结构（`DramaProduction`、`DramaCast`、`DramaEpisode`、`DramaShot`、`DramaTake`、`DramaJob`、`DramaSegment`，含镜头切段、提示词改写、段级生产与切段模式）、版本 69 `storage_products`（`TopupProduct`、`PaymentOrder` 增列，新建 `UserStorageGrant`、`UserStorageState`）与版本 70 `resource_offload_jobs`（对象存储故障时的作品补传任务）、v1.7.2 新增版本 72 `referral_center`（`users.is_promoter` 及索引，新建 `ReferralProfile`、`ReferralBinding`、`ReferralCommission` 三表）、版本 73 `drama_episode_source_format`（`DramaEpisode.SourceFormat`，空串按小说原文处理）与版本 74 `drama_segment_references`（`DramaSegment.ReferenceCastIDsJSON`，空串表示按镜头自动取参考图），v1.7.3 新增版本 75 `user_groups_pricing_currency`（新建 `UserGroup`、`UserGroupChannel`，并为 `users.user_group`、`channel_models.price_currency`、`topup_products.currency`、`billing_orders.user_group/price_currency/currency_rate_microcredits` 增列；旧数据归入 default 分组、按积分与人民币计价，计费结果不变）、版本 76 `agent_memory_document_skill_discovery`（新建 `AgentMemoryDocument`、`AgentMemoryDocumentRevision`，并为 `user_skill_states` 增 `agent_mode`、`agent_use_count`、`agent_last_used_at`）、版本 77 `agent_memory_document_columns`（补齐记忆文件 `next_entry_seq` 与修订 `call_id`）、v1.7.3.4 新增版本 78 `drama_cast_voice_looks`（为 `drama_casts` 增加角色声音与造型列、为 `drama_shots` 增加镜选造型，详见本页首节），v1.7.3.5～v1.7.3.7 新增版本 79 `ecommerce_agent_and_knowledge`（电商 Agent 与知识库）、80 `payment_order_charge_method`（`payment_orders` 补四列并把旧订单的 `charge_amount_fen`/`charge_currency` 回填成 `amount_fen`/`currency`）、81 `ark_portrait_assets`（真人认证会话、素材组与组内素材三表）与版本 82 `token_cache_write_price`，v1.7.3.7 之后这批新增版本 83 `skill_admin_edits`、84 `token_price_rules`、85 `pose_library`、86 `ark_asset_groups`、87 `inspiration_feed`（以上均见本页首节）；v1.8.0 那批没有新增结构号，v1.8.1 新增版本 88 `reference_video_billing`（为视频模型加「参考视频计费」开关、为价格档加带参考视频的售价与账单加参考视频快照，并把已全部按 Token 计费的视频模型回填为现价）与版本 89 `reference_video_cost_price`（带参考视频的成本价回填为对应的输出成本价），两条都含价格档回填；v1.8.2 新增版本 90 `drama_draft_form`（给 `drama_productions` 加 `draft_json` 保存创建页草稿表单，重存草稿时在同一事务重拆原著章节与剧集）与版本 91 `email_logs_and_notifications`（新建 `email_logs` 投递记录与 `user_notification_settings` 消费日报订阅，只建表不改旧数据），v1.8.2 之后这批新增版本 92 `drama_reference_controls`（为 `drama_casts` 加 `image_prompt`、为 `drama_segments` 加 `reference_images_json` 与 `audio_cast_ids_json`，三条 text 列只加列、不改已有参考图与媒体内容），v1.8.4 与 v1.8.4.1 这批新增版本 93 `ecommerce_round_history`（新建 `ecommerce_rounds` 表、为 `ecommerce_projects` 增 `active_round_id`（最长 64 字、带索引），只增不改，旧项目在下次保存时惰性转换）、版本 94 `drama_cast_styles_import`（短剧角色独立风格、草稿与跨作品素材导入）、版本 95 `ark_private_asset_binding_identity`（方舟可信素材绑定的复合唯一索引）、版本 96 `canvas_unified_text_nodes`（画布统一文本节点：按历史快照规则校验并迁移 Agent 撤销记录，未知哈希阻断迁移）、版本 97 `channel_websites`（渠道网站分组与独立 Key）、版本 98 `api_log_generation_content`（为 `api_call_logs` 增生成内容快照列）、版本 99 `site_traffic_events`（匿名网站访问事件表）与版本 100 `agent_mcp_connections`（MCP 市场模板、个人与平台连接、外部工具执行回执三张表），93～100 详见本页各对应节，v1.8.5 之后这批新增版本 101 `creation_conversation_history`（新建 `creation_conversations`、`creation_conversation_messages`、`creation_conversation_resources` 三表）、版本 102 `wechat_oauth`（为 `oauth_states` 增 `purpose`／`client_id`／`profile_json` 三列，`HasTable` 守卫、不回填旧记录）、版本 103 `mcp_tenant_boundaries`（新建 `mcp_connection_grants` 与 `mcp_storage_usages`，并**改写每条既有 `mcp_connections`**：`enabled` 置 false、`tools_json`／`tools_summary_json`／`allowed_tools_json`／`allowed_user_ids_json` 清空、`tool_policies_json` 置空对象、`last_test_at` 置空、`revision` 加一，即升级后每个 MCP 连接都要重新检测与重新授权，凭据密文与执行回执保留可对账；随后按 `mcp_connections`＋`mcp_tool_executions` 的字段字节数回填一次 `mcp_storage_usages`，`ON CONFLICT (user_id) DO NOTHING`）与版本 104 `agent_storage_limits`（新建 `agent_storage_usages` 一张表，无回填），101～104 详见本页对应节，v1.8.6 再新增主线版本 105 `image_usage_billing`（为 `channel_model_price_tiers` 加 `image_pricing`／`cost_image_pricing`、为 `logical_models` 加 `image_pricing`、为 `billing_orders` 加 `image_pricing`／`cost_image_pricing`／`image_usage` 与两个非空整数 `image_input_images`／`image_max_output_images`（默认 0），只加列不回填），**并启用第二条独立迁移链**：`yingceSchemaMigrations` 自带版本 1～4（`official_assets`／`official_asset_recommendations`／`official_character_snapshots`／`official_recommendation_consent`），记账在单独一张 `yingce_schema_migrations` 表里，与主线 `schema_migrations` 物理隔离，因此它的 1～4 号不与主线历史号位冲突、也不影响本分支的 9001 保留段；`SchemaStatus` 随之多出 `yingceCurrent`／`yingceExpected` 两个字段（期望为 4），启动检查同时要求主线与扩展链都完整。数主线新号只认 `schemaMigrations` 里的 `+ {version: N`，把两条链混在一个 grep 里会虚报，以上均见本页首节。这些条目都排在 9001 之前应用；版本 9001 `provider_egress_objects` 新增同名表，保存"本地素材送往要求公网地址的渠道"时因超出内联预算而镜像出去的映射，详见「出站内镜台账」；本分支先后把这张表登记在 51、55、57、58，四次都为让开上游同号，现已迁入 9000 起的保留段（57 现属 `canvas_multi_session_sync`：新增 `canvas_edit_leases` 编辑租约表、`tasks.agent_execution_ready` 及两条并发回写索引），已按旧身份应用过的库由 `normalizeLegacyProviderEgressMigration` 在同一事务改写账本并保留原应用时间，其余情况仍拒绝启动，不要求手工修改 `schema_migrations`。版本 56 `sql_perf_indexes` 为 `api_call_logs` 与 `tasks` 增加 `created_at_epoch`（Unix 秒），回填既有 `created_at` 并分别创建 `idx_api_logs_created_epoch`、`idx_tasks_created_epoch`，SQLite 时间范围查询使用裸列以命中索引；新记录通过 `BeforeCreate` 从 `created_at` 派生该值。另增加 `api_call_logs(request_kind, status, created_at)` 与 `credit_ledger_entries(user_id, type)` 复合索引。版本 55 `provider_catalog_source` 为 `model_channels` 增加 `catalog_provider_id`（最长 64 字、非空、默认空字符串、带索引），为 `channel_models` 增加 `catalog_model_key`（最长 120 字、非空、默认空字符串），记录一键接入的目录服务商与推荐模型，仅用于来源展示和“已接入”计数，不参与路由、启停或计费。新增表必须同时登记三处，漏任何一处都有一类库拿不到表：`database.Models()`（全新库基线路径）、`database/migrations.go` 的 `version: N`（已有库的版本化迁移，并同步抬高 `CurrentSchemaVersion`）、`cmd/migrate-sqlite-postgres` 的 `migrations()`（SQLite 搬 PostgreSQL 的表清单）。包内 `TestCurrentSchemaVersionMatchesMigrationPlan` 看住前两处的配对，`TestMigrationListCoversSchemaModels` 看住第三处。版本 53 新增独立登录日志表 `login_logs`，详见本页“用户登录日志”。版本 50 新增 `canvas_mutation_receipts`，按 `(user_id, canvas_id, mutation_id)` 唯一记录画布 operations 请求摘要、确定性结果和提交 revision，供响应丢失后的幂等重放使用；receipt 与画布内容、revision 在同一事务提交。版本 49 `banner_sort_order` 为 `banner_announcements` 增加可配置的 `sort_order` 展示顺序；版本 48 `channel_proxy_url` 为 `model_channels` 增加渠道级出站代理地址 `proxy_url`，支持 `socks5://`、`http://`、`https://`；留空时沿用全局代理。代理地址只返回管理员视图，普通用户目录不暴露渠道代理或其中的认证信息。版本 42 `cloud_agent_pi_sessions` 新增 `cloud_agent_pi_sessions` 表，按运行 ID 保存 Pi 原生 JSONL 会话快照、用户 ID、乐观并发 revision 和更新时间；会话正文由 Agent runtime 管理，Go 只将其作为不透明快照读写，不替代有界控制检查点、事件日志或任务记录。版本 41 `resource_thumbnail` 为 `resources` 增加缩略图元数据。版本 40 `builtin_skill_tombstones` 新增内置技能删除记录，管理员删除平台技能后，后续启动同步不会重新创建该技能；版本 39 `skill_library_categories` 新增 `skill_library_categories` 表，并为 `user_skill_states` 增加 `library_category_id`，保存个人技能库分类及每个用户对技能的归类；分类不改变 `skills.tag` 的技能广场共享分类。版本 38 `prefixed_id_sequence_reconcile` 创建（若缺失）并校准 `id_sequences`：`CHANNEL`、`MODEL`、`PTIER`、`ATTEMPT`、`LMODEL`、`REVISION`、`ROUTE` 按对应业务表的最大有效 ID 前移，包含软删除记录，不回退已有序列、不重写业务 ID。分配新 ID 时再次校准并检查冲突；SQLite → PostgreSQL 迁移完成后也校准序列。 `cloud_agent_gemini_cache` 创建 `cloud_agent_gemini_caches`，保存用户范围内的官方 Gemini 缓存元数据；版本 37 `cloud_agent_gemini_cache_identity` 将缓存标识约束修正为 `(user_id, cache_key)`，移除旧的全局 cache_key 唯一索引。版本 35 `auth_notifications` 为认证通知与组合验证补齐 `auth_verifications`、`notification_quotas`、`sms_channels`、`sms_records` 四张表，并为 `users` 增加 `phone`、`email_verified_at`、`phone_verified_at`，为 `email_verification_codes` 增加 `attempts`；同时创建非空手机号唯一索引。版本 34 `task_media_recovery` 为 `tasks` 增加 `media_recovery_json`（text）和 `media_stage`（最长 24 字）。版本 33 `oauth_state_accepted_terms` 为 `o_auth_states` 增加非空布尔列 `accepted_terms`，默认 `false`，不替历史流程补造同意记录。
+当前结构版本为 9001（本分支自建表使用 9000 起的保留段）；上游主线版本为 133：版本 133 补齐历史平台资源对象，132 增加积分来源分桶，131 为上传预留增加类型、跨线资格和 SQLite 账号锁表，129 增加 Yingce Bridge 编排，128 增加本地执行，127 增加短剧集告警，126 增加数据库备份任务，125 增加支付对账账单导入，124 增加任务资源引用，123 增加画布传输，122 引入资源物理对象，121 增加发现画布，120 增加短剧批处理。升级影响与回退约束见本页对应节。
+
+本分支版本 9001 `provider_egress_objects` 新增同名表，保存本地素材送往要求公网地址的渠道时因超出内联预算而镜像出去的映射，详见「出站内镜台账」；本分支先后把这张表登记在 51、55、57、58，四次都为让开上游同号，现已迁入 9000 起的保留段（57 现属 `canvas_multi_session_sync`），已按旧身份应用过的库由 `normalizeLegacyProviderEgressMigration` 在同一事务改写账本并保留原应用时间，其余情况仍拒绝启动，不要求手工修改 `schema_migrations`。另启用第二条独立迁移链 `yingceSchemaMigrations`（版本 1～4，记账表 `yingce_schema_migrations`），与主线 `schema_migrations` 物理隔离；`SchemaStatus` 随之多出 `yingceCurrent`/`yingceExpected`（期望为 4）。
 
 本批合并收下上游新增的版本 106 `team_workspaces`、107 `company_workgroups`、108 `shared_workspace_content`，109～119（协议发行版、Agent 存储账本、MCP 授权与工具参数策略、团队/公司关系、短剧结构、创作 MCP 市场模板等），以及 120 `drama_batch_pipeline`、121 `discover_canvases`、122 `resource_objects`（含 `resource_object_pins` 对象保留引用）、123 `canvas_transfer`、124 `task_resource_references`、125 `payment_reconciliation_bill_import`、126 `database_backup_jobs`；迁移按 106～126 之后接本分支保留段末项 9001 的顺序执行，`CurrentSchemaVersion` 仍取 9001。已应用到 9001 的旧库在启动时按序补跑未记录的上游版本。
 
@@ -897,11 +938,14 @@ schema v27 为 `channel_model_price_tiers` 和 `billing_orders` 添加 `cost_con
 | 表 | 用途 | 关键边界 |
 | --- | --- | --- |
 | `resources` | 保存资源元数据和实际存储位置引用 | `user_id + upload_key` 唯一约束保证逻辑上传幂等；S3 资源必须通过 `storage_setting_id` 固定绑定创建时的位置；浏览器默认经同源接口读取 |
+| `resource_objects` | 不可变物理对象绑定，按 `provider + endpoint + bucket + object_key` 的 SHA-256 标识 | `object_id` 是实际位置权威来源，覆盖资源行上的冗余位置字段；`status=ready` 可领取、写入和删除，`migrated` 仅保留旧绑定供已在途的读取使用 |
 | `storage_locations` | 保存平台或个人 S3 位置版本、加密凭据和连接测试摘要 | Endpoint、Bucket、Region、PathStyle、PathPrefix、Provider 组成不可变位置；同位置只轮换凭据，位置变化创建新记录 |
 | `resource_deletion_jobs` | 在业务记录删除后可靠清理物理对象 | 固化资源的存储位置与对象键；删除失败保留任务并重试，S3 404 按幂等成功处理 |
 | `resource_offload_jobs` | 平台对象存储写入失败后本地兜底的生成作品补传 | 固化目标位置与对象键；切换条件更新，资源 ID 与访问链接不变，详见本页首节 |
 
 `storage_locations.value_json` 中的 Secret Key 和 Session Token 使用后端设置密钥加密。启用 S3 前，关键位置字段和凭据摘要必须与最近一次 Put、Range Get、Delete 连接测试结果一致；历史资源继续按绑定的位置读取和删除，不随当前配置切换。
+
+管理员执行历史 S3 绑定迁移时，为目标 Endpoint/Bucket 新建 `resource_objects` 行并把所有引用原 `object_id` 的资源在同一事务改为新行，保留资源 ID、所有者、对象键和画布引用；原行状态改为 `migrated`。旧行只允许已持有旧 `object_id` 的在途读取继续解析，新的领取、上传写入、克隆和删除只接受 `ready`，避免切换后继续写到旧位置。迁移不复制或删除对象，也不改写历史存储位置；来源快照、目标位置与测试摘要、有效保留引用、删除任务、缩略图和播放副本状态都会在切换事务中复核。
 
 `resources.upload_key` 保存客户端 `X-Idempotency-Key` 的 SHA-256 摘要。相同用户重复提交同一逻辑上传时复用已有资源；失败重试继续使用原对象路径，避免对象存储已经接收请求但响应丢失时产生第二份物理对象。未提供幂等标识的后台生成资源保持 `NULL`，不参与该唯一约束。
 
@@ -956,3 +1000,24 @@ Schema 32 为 `channel_models` 新增 `tags`（TEXT、NOT NULL、默认 `'[]'`�
 ### 参考素材发送策略
 
 渠道默认策略保存于 `system_settings` 的 `channel_media_transport:<channelId>`，与渠道编辑在同一事务提交；未提交字段保持已有值。模型覆盖保存在已有 `capability_config_json.mediaTransport`。字段 `image`、`audio`、`video` 分别支持 `inherit`、`protocol`、`url`、`base64`；不新增数据表、列或迁移版本。渠道复制、导入导出保留策略，不包含素材签名或凭证。执行时由后端重新读取管理员配置，客户端任务不能覆盖系统渠道策略。
+
+## yingce-bridge 本地执行桥接（Schema 128）
+
+迁移 128 `yingce_bridge_local_execution` 新增 7 张核心表，与既有账务 `tasks` 表物理隔离（防止云端 Worker 误领本地执行任务）。默认功能开关 `localBridgeEnabled` 为 `false`。
+
+- `bridge_devices`：账号绑定设备。保存不可变 Ed25519 公钥、指纹、平台/架构、客户端版本、`connection_epoch`、能力/信任版本及 SHA-256 哈希后的短期 access/refresh token。刷新令牌复用或异常立即撤销设备。
+- `bridge_pairing_sessions`：RFC 8628 风格短期设备配对会话。只保存 `device_code_hash`、`user_code_hash`，一次性消费并按 IP 哈希限速。
+- `bridge_capability_snapshots`：设备上报的脱敏能力与本地 MCP 工具快照。严禁保存绝对路径、环境变量或密钥。
+- `bridge_jobs`：本地执行任务，按 `(user_id, operation_id)` 唯一幂等，分离存储 `execution_phase`、`reconcile_state`、`cancel_intent`、`effect_state` 及越界提权原因（`awaiting_local_elevation`）。
+- `bridge_job_attempts`：单次执行尝试、准备 nonce、启动许可 window（`start_not_after`）、不可变回执摘要与人工核对记录。
+- `bridge_control_outbox`：与状态变更同事务提交的至少一次 WSS 控制投递记录（`job.offer`、`job.start_permit`、`job.cancel`）。
+- `bridge_job_events`：append-only 游标事件流，保存状态迁移、提权、核对与冲突隔离记录，不保存密钥与绝对路径。
+
+## yingce-bridge M2 跨设备协同扩展（Schema 129）
+
+迁移 129 `yingce_bridge_m2_orchestration` 扩展设备角色/并发上限、任务进度/产物引用，并新增 2 张表：
+
+- `bridge_devices` 新增 `roles_json`（`compute` / `rag` / `editor` / `general`）、`tags_json`、`description`、`max_concurrency`（默认 `2`，算力机可设 `1` 防爆显存）。
+- `bridge_jobs` 新增 `progress_pct`、`progress_message`、`input_artifacts_json`、`output_artifacts_json`。
+- `bridge_artifacts`：跨设备文件与媒体产物中转元数据（二进制存于 `<dataDir>/bridge-artifacts/<userId>/<id>`，上传使用短期 token 哈希，下载使用 HMAC 签名 URL，校验 SHA-256，上限 256MB）。
+- `bridge_session_grants`：剧目/会话级批授权令牌，限定允许角色/设备、命令集合、最大任务数与到期时间，支持随时撤销。

@@ -151,52 +151,24 @@ func validateTargetTableNames(actual []string) error {
 	return nil
 }
 
+// migrationBatchSize 控制每次从源/目标读取的行数：大表按主键分页迁移，内存不随
+// 行数增长。测试可调小它来覆盖多页与游标边界。
+var migrationBatchSize = 1000
+
 func migrateTable[T any](name string) tableMigration {
 	return tableMigration{
 		name: name,
 		run: func(source *gorm.DB, target *gorm.DB, copyRows bool) (int, error) {
-			primaryKey, err := primaryKeyColumn[T](source)
+			fields, primaryKey, err := primaryKeySchema[T](source)
 			if err != nil {
 				return 0, err
 			}
-			var sourceRows []T
-			if err := source.Order(primaryKey).Find(&sourceRows).Error; err != nil {
-				return 0, err
-			}
-			if err := validateExplicitStringLengths(source, name, sourceRows); err != nil {
-				return 0, err
-			}
-			if copyRows && len(sourceRows) > 0 {
-				// 目标库由 database.MigrateSchema 建表，部分表（如 mcp_server_templates、
-				// id_sequences 的 reconcile 行）会在建表阶段写入默认行。普通 INSERT 会撞主键。
-				// 统一按主键 upsert：已存在的默认行用源数据覆盖，不存在才插入，
-				// 使复制对“建表阶段预置默认行”幂等，并保持与源逐字段一致。
-				columns, pkColumns, err := upsertColumns[T](target)
-				if err != nil {
-					return 0, err
-				}
-				// 纯主键关联表（如 creation_conversation_resources 全部列都是主键）没有
-				// 可更新列，DO UPDATE SET 会生成空赋值导致 SQL 非法/列名歧义；此时用
-				// DO NOTHING，冲突行即同一主键行，跳过即可，末尾仍逐字段核对。
-				onConflict := clause.OnConflict{Columns: pkColumns}
-				if len(columns) > 0 {
-					onConflict.DoUpdates = clause.AssignmentColumns(columns)
-				} else {
-					onConflict.DoNothing = true
-				}
-				if err := target.Clauses(onConflict).CreateInBatches(&sourceRows, 100).Error; err != nil {
+			if copyRows {
+				if err := copyMigrationRows[T](source, target, name, primaryKey, fields); err != nil {
 					return 0, err
 				}
 			}
-
-			var targetRows []T
-			if err := target.Order(primaryKey).Find(&targetRows).Error; err != nil {
-				return 0, err
-			}
-			if !equivalent(reflect.ValueOf(sourceRows), reflect.ValueOf(targetRows)) {
-				return 0, errors.New("源数据与目标数据逐字段核对不一致")
-			}
-			return len(sourceRows), nil
+			return verifyMigrationRows[T](source, target, primaryKey, fields)
 		},
 	}
 }
@@ -228,6 +200,97 @@ func upsertColumns[T any](db *gorm.DB) ([]string, []clause.Column, error) {
 		columns = append(columns, field.DBName)
 	}
 	return columns, pkColumns, nil
+}
+
+// readMigrationPage 按主键游标读取一批数据。复合主键用行值比较，避免 OFFSET
+// 分页在大表上的平方级成本。
+func readMigrationPage[T any](db *gorm.DB, primaryKey string, fields []*schema.Field, cursor []any, limit int) ([]T, []any, error) {
+	query := db.Order(primaryKey).Limit(limit)
+	if len(cursor) > 0 {
+		if len(cursor) == 1 {
+			query = query.Where(primaryKey+" > ?", cursor[0])
+		} else {
+			placeholders := make([]string, len(cursor))
+			for index := range placeholders {
+				placeholders[index] = "?"
+			}
+			query = query.Where("("+primaryKey+") > ("+strings.Join(placeholders, ", ")+")", cursor...)
+		}
+	}
+	var rows []T
+	if err := query.Find(&rows).Error; err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return rows, nil, nil
+	}
+	last := reflect.ValueOf(rows[len(rows)-1])
+	next := make([]any, len(fields))
+	for index, field := range fields {
+		value, _ := field.ValueOf(context.Background(), last)
+		next[index] = value
+	}
+	return rows, next, nil
+}
+
+func copyMigrationRows[T any](source, target *gorm.DB, tableName, primaryKey string, fields []*schema.Field) error {
+	var cursor []any
+	for {
+		rows, next, err := readMigrationPage[T](source, primaryKey, fields, cursor, migrationBatchSize)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		if err := validateExplicitStringLengths(source, tableName, rows); err != nil {
+			return err
+		}
+		columns, pkColumns, err := upsertColumns[T](target)
+		if err != nil {
+			return err
+		}
+		// 目标库由 database.MigrateSchema 建表，部分表（如 mcp_server_templates、
+		// id_sequences 的 reconcile 行）会在建表阶段写入默认行。普通 INSERT 会撞主键。
+		// 统一按主键 upsert：已存在的默认行用源数据覆盖，不存在才插入，
+		// 使复制对“建表阶段预置默认行”幂等，并保持与源逐字段一致。
+		onConflict := clause.OnConflict{Columns: pkColumns}
+		if len(columns) > 0 {
+			onConflict.DoUpdates = clause.AssignmentColumns(columns)
+		} else {
+			onConflict.DoNothing = true
+		}
+		if err := target.Clauses(onConflict).CreateInBatches(&rows, 100).Error; err != nil {
+			return err
+		}
+		if len(rows) < migrationBatchSize {
+			return nil
+		}
+		cursor = next
+	}
+}
+
+func verifyMigrationRows[T any](source, target *gorm.DB, primaryKey string, fields []*schema.Field) (int, error) {
+	total := 0
+	var cursor []any
+	for {
+		sourceRows, next, err := readMigrationPage[T](source, primaryKey, fields, cursor, migrationBatchSize)
+		if err != nil {
+			return 0, err
+		}
+		targetRows, _, err := readMigrationPage[T](target, primaryKey, fields, cursor, migrationBatchSize)
+		if err != nil {
+			return 0, err
+		}
+		if !equivalent(reflect.ValueOf(sourceRows), reflect.ValueOf(targetRows)) {
+			return 0, errors.New("源数据与目标数据逐字段核对不一致")
+		}
+		total += len(sourceRows)
+		if len(sourceRows) < migrationBatchSize {
+			return total, nil
+		}
+		cursor = next
+	}
 }
 
 // validateExplicitStringLengths catches values that SQLite accepts but
@@ -326,19 +389,20 @@ func primaryKeyValue(fields []*schema.Field, rowValue reflect.Value) string {
 	return strings.Join(parts, ",")
 }
 
-func primaryKeyColumn[T any](db *gorm.DB) (string, error) {
+func primaryKeySchema[T any](db *gorm.DB) ([]*schema.Field, string, error) {
 	statement := &gorm.Statement{DB: db}
 	if err := statement.Parse(new(T)); err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if len(statement.Schema.PrimaryFields) == 0 {
-		return "", fmt.Errorf("表 %s 必须有主键", statement.Schema.Table)
+		return nil, "", fmt.Errorf("表 %s 必须有主键", statement.Schema.Table)
 	}
-	columns := make([]string, 0, len(statement.Schema.PrimaryFields))
-	for _, field := range statement.Schema.PrimaryFields {
+	fields := statement.Schema.PrimaryFields
+	columns := make([]string, 0, len(fields))
+	for _, field := range fields {
 		columns = append(columns, field.DBName)
 	}
-	return strings.Join(columns, ", "), nil
+	return fields, strings.Join(columns, ", "), nil
 }
 
 var timeType = reflect.TypeOf(time.Time{})
@@ -469,6 +533,7 @@ func migrations() []tableMigration {
 		migrateTable[model.ReferralBinding]("referral_bindings"),
 		migrateTable[model.ReferralCommission]("referral_commissions"),
 		migrateTable[model.BillingOrder]("billing_orders"),
+		migrateTable[model.MediaParseLog]("media_parse_logs"),
 		migrateTable[model.TopupProduct]("topup_products"),
 		migrateTable[model.PaymentProviderConfig]("payment_provider_configs"),
 		migrateTable[model.PaymentOrder]("payment_orders"),
@@ -494,6 +559,7 @@ func migrations() []tableMigration {
 		migrateTable[model.StorageLocation]("storage_locations"),
 		migrateTable[model.UserDailyUploadUsage]("user_daily_upload_usages"),
 		migrateTable[model.UploadReservation]("upload_reservations"),
+		migrateTable[model.UploadStorageLock]("upload_storage_locks"),
 		migrateTable[model.Skill]("skills"),
 		migrateTable[model.SkillLibraryCategory]("skill_library_categories"),
 		migrateTable[model.SkillVersion]("skill_versions"),
@@ -516,6 +582,7 @@ func migrations() []tableMigration {
 		migrateTable[model.AssetVersion]("asset_versions"),
 		migrateTable[model.AssetRepresentation]("asset_representations"),
 		migrateTable[model.VoiceProfile]("voice_profiles"),
+		migrateTable[model.VoiceProviderBinding]("voice_provider_bindings"),
 		migrateTable[model.CharacterVoiceBinding]("character_voice_bindings"),
 		migrateTable[model.Project]("projects"),
 		migrateTable[model.StyleProfile]("style_profiles"),
@@ -583,6 +650,15 @@ func migrations() []tableMigration {
 		migrateTable[model.AgentMemoryDocument]("agent_memory_documents"),
 		migrateTable[model.AgentMemoryDocumentRevision]("agent_memory_document_revisions"),
 		migrateTable[model.AgentStorageUsage]("agent_storage_usages"),
+		migrateTable[model.BridgeDevice]("bridge_devices"),
+		migrateTable[model.BridgePairingSession]("bridge_pairing_sessions"),
+		migrateTable[model.BridgeCapabilitySnapshot]("bridge_capability_snapshots"),
+		migrateTable[model.BridgeJob]("bridge_jobs"),
+		migrateTable[model.BridgeJobAttempt]("bridge_job_attempts"),
+		migrateTable[model.BridgeControlOutbox]("bridge_control_outboxes"),
+		migrateTable[model.BridgeJobEvent]("bridge_job_events"),
+		migrateTable[model.BridgeArtifact]("bridge_artifacts"),
+		migrateTable[model.BridgeSessionGrant]("bridge_session_grants"),
 		migrateTable[model.TaskTextDelta]("task_text_delta"),
 		migrateTable[model.TaskLog]("task_logs"),
 		migrateTable[model.Result]("results"),

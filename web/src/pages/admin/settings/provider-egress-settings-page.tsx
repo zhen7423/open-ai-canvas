@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 
 import { cn } from "@/lib/utils";
-import { clearAdminProviderEgressMappings, getAdminProviderEgressSetting, testAdminProviderEgressConnection, updateAdminProviderEgressSetting, type AdminProviderEgressSetting, type ProviderEgressDeliveryMode } from "@/services/api/auth";
+import { clearAdminProviderEgressMappings, getAdminProviderEgressSetting, testAdminProviderEgressConnection, updateAdminProviderEgressSetting, type AdminProviderEgressSetting, type ProviderEgressDeliveryMode } from "@/services/api/admin-settings";
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminStatusBadge, configuredSecretText, SettingsSectionCard } from "../components/admin-ui";
 

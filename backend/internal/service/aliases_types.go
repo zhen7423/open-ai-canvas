@@ -15,6 +15,7 @@ type (
 	SaveEcommerceProjectRequest            = app.SaveEcommerceProjectRequest
 	EcommerceCreativeDirectionsRequest     = app.EcommerceCreativeDirectionsRequest
 	EcommerceStyleChoice                   = app.EcommerceStyleChoice
+	EcommerceAgentError                    = app.EcommerceAgentError
 	EcommerceAgentSetting                  = app.EcommerceAgentSetting
 	EcommerceOrchestrationSetting          = app.EcommerceOrchestrationSetting
 	EcommerceCreativeDirection             = app.EcommerceCreativeDirection
@@ -80,6 +81,8 @@ type (
 	AdminReferenceData                     = app.AdminReferenceData
 	AdminResourceDeleteBlocked             = app.AdminResourceDeleteBlocked
 	AdminResourceDeleteRequest             = app.AdminResourceDeleteRequest
+	AdminS3MigrationSwitchRequest          = app.AdminS3MigrationSwitchRequest
+	AdminS3MigrationVerifyRequest          = app.AdminS3MigrationVerifyRequest
 	AdminResourceDeleteResult              = app.AdminResourceDeleteResult
 	AdminResourcePage                      = app.AdminResourcePage
 	AdminResourceQuery                     = app.AdminResourceQuery
@@ -307,6 +310,7 @@ type (
 	PublicModelAvailability                = app.PublicModelAvailability
 	PublicModelAvailabilityDataState       = app.PublicModelAvailabilityDataState
 	PublicModelAvailabilityDay             = app.PublicModelAvailabilityDay
+	PublicModelAvailabilityRun             = app.PublicModelAvailabilityRun
 	PublicModelChannel                     = app.PublicModelChannel
 	PublicOSSSetting                       = app.PublicOSSSetting
 	PublicProviderEgressSetting            = app.PublicProviderEgressSetting
@@ -396,6 +400,7 @@ type (
 	TapNowImportWarning                    = app.TapNowImportWarning
 	TaskBillingSummary                     = app.TaskBillingSummary
 	TaskClientContext                      = app.TaskClientContext
+	TaskDetail                             = app.TaskDetail
 	TaskListOptions                        = app.TaskListOptions
 	TaskSummary                            = app.TaskSummary
 	TextCapabilityConfig                   = app.TextCapabilityConfig
@@ -437,6 +442,9 @@ type (
 	VideoDurationConfig                    = app.VideoDurationConfig
 	VideoReferenceConfig                   = app.VideoReferenceConfig
 	VoiceProfileSummary                    = app.VoiceProfileSummary
+	VoiceSelection                         = app.VoiceSelection
+	VoiceRateRequest                       = app.VoiceRateRequest
+	VoiceCreateRequest                     = app.VoiceCreateRequest
 	WalletSummary                          = app.WalletSummary
 	WalletHistorySummary                   = app.WalletHistorySummary
 	WorkflowField                          = app.WorkflowField
