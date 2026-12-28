@@ -5,6 +5,15 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## Midjourney 专属生图参数（ZFZONE / AnyModelX）
+
+在图片模型「能力与参数」中开启「Midjourney 专属面板」（`capabilityConfig.image.midjourneyEnabled`，默认关闭）。已有中转请更新并选用 `zfzone-midjourney` 1.1.0；直连 [AnyModelX](https://anymodelx.com/docs/midjourney) 使用 `anymodelx-midjourney` 1.0.0。两者分别按 `mj-fast`、`mj-relax` 配置模型，按组计价，分辨率档为 `1k` 和 `2k`。不要把直连的 `model: midjourney` 和 `base64Array` 直接套到中转。升级后需确认模型实际绑定新协议版本并保存。
+
+- [ ] 重新打开创作页和画布，开关只对对应渠道模型生效。自动版本为 V8.2；V9、V8.1、V8.2、Niji 8 可选 2K；V7 只显示 0.25、0.5、1 质量；Niji 7 无高清与质量项。实验美学只在 V7、V8.1、V8.2 显示。
+- [ ] 从高清切换到 V7 时回到标准档，手写 `--version` / `--niji` 与 `--aspect` 优先，无重复后缀。手写画质与计费档冲突、重复版本、禁用命令、超长输入应在出站前被拒绝。
+- [ ] 添加和移除垫图、风格码或公开 HTTPS 风格直链，确认权重跟随输入出现及隐藏；无对应参考时不提交权重。普通垫图最多 4 张，编码合计不超过 8 MiB。检查明暗主题、窄屏滚动和画布焦点。
+- [ ] 真实渠道待验：一次提交一组，查询回收四张独立图，核对两档计价与待审核原单；不得自动改速、降档或重发。此面板只接普通生图与垫图，不提供独立融图、识图、续作、V9 思考或草稿操作。
+
 ## Q 版心声化身开关（作品设置 `chibiInnerVoice`）
 
 新增布尔开关，缺省关闭，旧作品读不到该键即为关，不改表结构、不需要迁移。开启后圣经、分镜与补全三步的提示词在作品事实之后各多一行说明：圣经与补全要求「为主要角色各建一条名字为『本体标准名·Q版』的独立角色条目，只用于出镜说心声，不是独立角色」；分镜说明「角色表中『角色名·Q版』是对应角色的心声化身，可作其心声的 speaker 并同时列入 characters；角色表没有对应条目的角色不启用」。三步的工序简报（`method.focus`）末尾同时追加「Q版心声化身：启用。」，超预算按标题选章时能保住相关章节。代码位置：`backend/internal/production/prompts.go`（`Settings.ChibiInnerVoice`、`ChibiInnerVoiceLine`）、`backend/internal/app/drama_types.go`（`chibiFocusNote`）、`drama_orchestrator.go` 与 `drama_late_assets.go` 的 focus 拼装；前端 `web/src/pages/projects/drama-shared.tsx` 的 `ChibiInnerVoiceField` 由新建页与制作设置共用，设置方案导出导入白名单见 `web/src/lib/drama/settings-preset-file.ts`。

@@ -43,6 +43,7 @@ type TextReferenceConfig struct {
 }
 
 type ImageCapabilityConfig struct {
+	MidjourneyEnabled  bool                              `json:"midjourneyEnabled,omitempty"`
 	Parameters         []protocolcontract.ImageParameter `json:"parameters"`
 	References         ImageReferenceConfig              `json:"references"`
 	Size               ImageSizeConfig                   `json:"size"`
@@ -342,6 +343,16 @@ func NormalizeModelCapabilityConfigForModel(capability string, protocol string, 
 		value := &ModelCapabilityConfig{Version: 1, MediaTransport: transport, Image: &image}
 		if err := validateImageCapabilityConfig(value.Image); err != nil {
 			return nil, err
+		}
+		if isMidjourneyImagine(protocol) {
+			if err := validateMJDefaults(value.Image); err != nil {
+				return nil, err
+			}
+			image.MidjourneyEnabled = image.MidjourneyEnabled && slices.ContainsFunc(image.Parameters, func(field protocolcontract.ImageParameter) bool {
+				return field.Name == "version" && field.IsEnabled()
+			})
+		} else {
+			image.MidjourneyEnabled = false
 		}
 		return value, nil
 	}

@@ -5,7 +5,9 @@ import { ImageSizePicker } from "./image-size-picker";
 import { protocolImageSizePresets } from "@/lib/protocol-image-presets";
 import { imageSingleSizeTier, imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
 import { Select } from "@/components/ui/base/select";
-import { commonImageParameter, imageHostControls, imageParameterAccepts, parseImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
+import { commonImageParameter, conditionalMidjourneyField, imageHostControls, imageParameterAccepts, parseImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
+import { isMidjourneyPanel } from "@/lib/midjourney";
+import { MidjourneySettingsPanel } from "./midjourney-settings-panel";
 import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, ChevronUp, Plus, Star } from "lucide-react";
@@ -131,6 +133,9 @@ export function ImageParameterInput({
 
 export function ImageParameterFields({
     profile,
+    protocol,
+    prompt,
+    referenceCount,
     config,
     onChange,
     showCount = true,
@@ -140,6 +145,9 @@ export function ImageParameterFields({
     countLimit,
 }: {
     profile: ImageCapabilityConfig;
+    protocol?: string;
+    prompt?: string;
+    referenceCount?: number;
     config: ImageSettings;
     onChange: (key: "size" | "quality" | "imageResolution" | "transparentBackground" | "count" | "imageParameters", value: string) => void;
     showCount?: boolean;
@@ -150,6 +158,21 @@ export function ImageParameterFields({
     countLimit?: number;
 }) {
     const preserved = preserveImageSettings(profile, config);
+    if (isMidjourneyPanel(profile, protocol)) {
+        return (
+            <MidjourneySettingsPanel
+                profile={profile}
+                config={{ ...preserved, count: config.count ?? preserved.count }}
+                prompt={prompt}
+                referenceCount={referenceCount}
+                onChange={onChange}
+                showSize={showSize}
+                showCount={showCount}
+                showQuality={showQuality}
+                countLimit={countLimit}
+            />
+        );
+    }
     const values = {
         ...parseImageParameters(preserved.imageParameters),
         ...Object.fromEntries(
@@ -243,7 +266,21 @@ export function ImageParameterFields({
     );
 }
 
-export function ImageParameterChoices({ field, definition, suggestions, disabled, update }: { field: ImageParameter; definition: ImageParameter; suggestions: ImageParameterValue[]; disabled?: boolean; update: (patch: Partial<ImageParameter>) => void }) {
+export function ImageParameterChoices({
+    field,
+    definition,
+    suggestions,
+    disabled,
+    update,
+    allowDefault = true,
+}: {
+    field: ImageParameter;
+    definition: ImageParameter;
+    suggestions: ImageParameterValue[];
+    disabled?: boolean;
+    update: (patch: Partial<ImageParameter>) => void;
+    allowDefault?: boolean;
+}) {
     const [draft, setDraft] = useState("");
     const values = field.values ?? [];
     const choices = [...new Set([...suggestions, ...values])];
@@ -257,7 +294,7 @@ export function ImageParameterChoices({ field, definition, suggestions, disabled
     const canAdd = additions.length > 0 && additions.every((value) => imageParameterAccepts(definition, value));
     const changeValues = (next: ImageParameterValue[]) => {
         const keepDefault = field.default !== undefined && (next.includes(field.default) || (!next.length && custom && !resolution && !field.required));
-        update({ values: next, default: keepDefault ? field.default : next[0] });
+        update({ values: next, default: !allowDefault ? undefined : keepDefault ? field.default : next[0] });
     };
     const add = () => {
         if (!canAdd) return;
@@ -284,7 +321,7 @@ export function ImageParameterChoices({ field, definition, suggestions, disabled
                                 {selected ? <Check size={13} /> : <Plus size={13} />}
                                 <span className="break-all">{label}</span>
                             </button>
-                            {selected && (
+                            {selected && allowDefault && (
                                 <button
                                     type="button"
                                     disabled={disabled}
@@ -322,7 +359,7 @@ export function ImageParameterChoices({ field, definition, suggestions, disabled
                         </button>
                     </>
                 )}
-                {!field.required && values.length > 0 && (
+                {allowDefault && !field.required && values.length > 0 && (
                     <button type="button" className="rounded px-1 py-1 text-xs text-muted-foreground hover:underline focus-visible:ring-2" aria-pressed={field.default === undefined} disabled={disabled} onClick={() => update({ default: undefined })}>
                         跟随模型默认
                     </button>
@@ -332,7 +369,19 @@ export function ImageParameterChoices({ field, definition, suggestions, disabled
     );
 }
 
-export function ImageParameterSchemaEditor({ definitions, parameters, disabled, onChange }: { definitions: ImageParameter[]; parameters: ImageParameter[]; disabled?: boolean; onChange: (parameters: ImageParameter[]) => void }) {
+export function ImageParameterSchemaEditor({
+    definitions,
+    parameters,
+    disabled,
+    onChange,
+    protocol,
+}: {
+    definitions: ImageParameter[];
+    parameters: ImageParameter[];
+    disabled?: boolean;
+    onChange: (parameters: ImageParameter[]) => void;
+    protocol?: string;
+}) {
     const update = (name: string, patch: Partial<ImageParameter>) => onChange(parameters.map((p) => (p.name === name ? { ...p, ...patch } : p)));
     if (!parameters.length) return null;
     return (
@@ -341,6 +390,7 @@ export function ImageParameterSchemaEditor({ definitions, parameters, disabled, 
                 const declared = definitions.find((p) => p.name === field.name) || field;
                 const common = commonImageParameter(field.name);
                 const definition = common ? { ...common, required: declared.required } : declared;
+                const conditional = conditionalMidjourneyField(declared, protocol);
                 const offersChoices = field.type === "string" || Boolean(definition.values?.length || field.values?.length);
                 const suggestions = declared.values?.length ? declared.values : field.name === "imageResolution" ? ["1k", "1.5k", "2k", "4k"] : [];
                 return (
@@ -356,7 +406,17 @@ export function ImageParameterSchemaEditor({ definitions, parameters, disabled, 
                         {field.description ? <p className="text-xs text-foreground/55">{field.description}</p> : null}
                         {field.enabled !== false ? (
                             <div className="grid min-w-0 gap-3">
-                                {offersChoices && <ImageParameterChoices field={field} definition={definition} suggestions={suggestions} disabled={disabled} update={(patch) => update(field.name, patch)} />}
+                                {conditional && (
+                                    <div className="text-xs text-muted-foreground">
+                                        按版本或参考图启用，不设固定默认值。
+                                        {field.default !== undefined && (
+                                            <button type="button" className="ml-2 underline" disabled={disabled} onClick={() => update(field.name, { default: undefined })}>
+                                                清除原默认值
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                                {offersChoices && <ImageParameterChoices allowDefault={!conditional} field={field} definition={definition} suggestions={suggestions} disabled={disabled} update={(patch) => update(field.name, patch)} />}
                                 {(field.type === "number" || field.type === "integer") && !definition.values?.length ? (
                                     <div className="grid grid-cols-2 gap-2">
                                         <label className="space-y-2 text-xs">
@@ -385,7 +445,7 @@ export function ImageParameterSchemaEditor({ definitions, parameters, disabled, 
                                         </label>
                                     </div>
                                 ) : null}
-                                {!field.values?.length && (
+                                {!conditional && !field.values?.length && (
                                     <div className="space-y-2 text-xs">
                                         <span>默认值</span>
                                         <ImageParameterInput field={definition.values?.length ? { ...field, values: definition.values } : field} value={field.default} disabled={disabled} onChange={(value) => update(field.name, { default: value })} />

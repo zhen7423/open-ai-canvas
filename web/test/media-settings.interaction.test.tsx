@@ -45,6 +45,69 @@ afterAll(() => {
     for (const [key, value] of originals) value ? Object.defineProperty(globalThis, key, value) : Reflect.deleteProperty(globalThis, key);
 });
 
+test("MJ 版本切换移除无效画质与实验参数，切回时不恢复收费档位", async () => {
+    const protocol = "zfzone-midjourney";
+    const manifest = await Bun.file(new URL("../../plugin-packages/zfzone-midjourney/manifest.json", import.meta.url)).json();
+    const profile = projectImageParameters({ ...defaultModelCapabilityConfig(protocol, "mj-fast").image!, midjourneyEnabled: true }, manifest.contributes.providers[0].imageParameters);
+    const channel = createModelChannel({
+        id: "mj-click",
+        scope: "system",
+        models: ["mj-fast"],
+        modelCosts: [{ model: "mj-fast", protocol, capability: "image", billingMode: "fixed_request", unitPriceMicrocredits: 1, capabilityConfig: { version: 1, image: profile } }],
+    });
+    const model = encodeChannelModel(channel.id, "mj-fast");
+    let config = { ...defaultConfig, channels: [channel], model, imageModel: model, count: "1", size: "16:9", imageResolution: "2k", imageParameters: JSON.stringify({ version: "8.2", exp: 10, seed: 0 }) };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = () =>
+        root.render(
+            <ImageSettingsPanel
+                theme={canvasThemes.light}
+                config={config}
+                prompt="海面"
+                referenceCount={0}
+                onConfigChange={(key, value) => {
+                    config = { ...config, [key]: value };
+                    render();
+                }}
+            />,
+        );
+    const click = (text: string) =>
+        act(async () => {
+            const button = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === text);
+            expect(button).toBeDefined();
+            button!.click();
+        });
+    try {
+        await act(async () => render());
+        expect(host.textContent).toContain("2K 高清");
+        await click("V7");
+        expect(config.imageResolution).toBe("1k");
+        expect(host.textContent).not.toContain("2K 高清");
+        expect(host.textContent).toContain("渲染质量");
+        await click("0.5");
+        expect(host.textContent).toContain("--q 0.5");
+        await click("Niji 8");
+        expect(config.imageResolution).toBe("1k");
+        expect(host.textContent).not.toContain("渲染质量");
+        expect(host.textContent).not.toContain("实验美学");
+        expect(JSON.parse(config.imageParameters)).not.toHaveProperty("mjQuality");
+        expect(JSON.parse(config.imageParameters)).not.toHaveProperty("exp");
+        expect(host.textContent).toContain("--niji 8 --ar 16:9 --seed 0");
+        await click("随机");
+        expect(host.textContent).toContain("风格参考权重");
+        await click("随机");
+        expect(host.textContent).not.toContain("风格参考权重");
+        await click("重置参数");
+        expect(config.imageParameters).toBe("{}");
+        expect(host.textContent).not.toContain("--seed 0");
+    } finally {
+        await act(async () => root.unmount());
+        host.remove();
+    }
+});
+
 test("视频能力草稿的星标、移除和添加同步到画布预览", async () => {
     let profile = defaultModelCapabilityConfig("dashscope-wan3-video", "wan3.0-video").video!;
     profile.duration = { selection: "enum", values: [5, 10, 15], default: 10 };

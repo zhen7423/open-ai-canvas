@@ -5,6 +5,7 @@ import { ModelPicker } from "@/components/model-picker";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { agentApprovalModel, agentApprovalModelSelection, agentMediaSettings, type AgentImageApproval } from "@/lib/canvas/agent-media-approval";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { isMidjourneyModel } from "@/lib/midjourney";
 import { preserveImageSettings } from "@/lib/media-settings";
 import { parseImageParameters } from "@/lib/image-parameters";
 import { resolveCompatibleModel, type ModelRequirements } from "@/lib/model-selection";
@@ -54,9 +55,15 @@ export function CanvasAgentImageApprovalSettings({
         // AgentMediaSettings carries these hidden controls only in JSON. Promote
         // them before adaptation, then restore the target model's typed values.
         const hidden = parseImageParameters(settings.imageParameters);
+        const resetExtensions = model !== next && (isMidjourneyModel(config, model) || isMidjourneyModel(config, next));
         const normalized = preserveImageSettings(
             profile,
-            { ...settings, count: hidden.count === undefined ? undefined : String(hidden.count), transparentBackground: hidden.transparentBackground === undefined ? undefined : String(hidden.transparentBackground) },
+            {
+                ...settings,
+                imageParameters: resetExtensions ? undefined : settings.imageParameters,
+                count: hidden.count === undefined ? undefined : String(hidden.count),
+                transparentBackground: hidden.transparentBackground === undefined ? undefined : String(hidden.transparentBackground),
+            },
             resolveModelRequestConfig(config, next).interfaceType,
         );
         let imageParameters = approvalImageParameters(normalized.imageParameters);
@@ -109,6 +116,8 @@ export function CanvasAgentImageApprovalSettings({
             {model ? (
                 <ImageSettingsPanel
                     config={{ ...config, model, imageModel: model, size: settings.size, imageResolution: settings.imageResolution || "auto", imageParameters: settings.imageParameters, quality: settings.quality, count: "1" }}
+                    prompt={initial.prompt}
+                    referenceCount={initial.referenceNodeIds.length}
                     onConfigChange={changeOption}
                     theme={theme}
                     showTitle={false}

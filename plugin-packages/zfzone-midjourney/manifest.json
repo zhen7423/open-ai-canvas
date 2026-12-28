@@ -1,0 +1,2255 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "zfzone-midjourney",
+  "name": "ZFZONE Midjourney",
+  "version": "1.1.0",
+  "author": "ZFZONE / 影策",
+  "description": "ZFZONE Midjourney 文生图与垫图，Fast / Relax 两种速度，标准或原生高清，每次返回四张独立图片。",
+  "documentation": "# ZFZONE Midjourney\n\n在影策导入此协议，渠道地址填 https://zfzone.xyz，使用 ZFZONE 的网关令牌。新建 mj-fast、mj-relax 两个图片模型，均绑定 zfzone-midjourney。mj-fast 或 mj-relax，速度由模型决定。每次提交一组，保存四张独立图片。请按次配置两个模型各自的 imageResolution 分档价格，1k 标准，2k 原生高清。不要配置按输出张数计费。\n\n后端从生成的 `zfzone-midjourney.yingce-plugin` 包加载，不依赖系统内置 `host:` 适配器。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# ZFZONE Midjourney 接口字段\n\n## 协议身份\n\n- 插件 ID：`zfzone-midjourney`。\n- Provider ID：`zfzone-midjourney`。\n- 能力：`image`。\n- 默认 Base URL：`https://zfzone.xyz`。\n- 鉴权驱动：`bearer`。\n- 创建：`POST /v1/midjourney/tasks`。\n- 查询：`GET /v1/midjourney/tasks/{{taskId}}`。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | API Key |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | mj-fast 或 mj-relax，速度由模型决定。 |\n| `prompt` | string | 是 | `prompt` | 手写同名提示词参数优先。可直接使用 --tile、--exp、--sv 等版本支持的开关。 |\n| `images` | media[] | 否 | `images` | 最多四张，按顺序发送公网 HTTPS 地址或图片 Data URL，编码合计不超过 8 MiB。 |\n| `aspectRatio` | string | 否 | `prompt --ar` | 自动时不追加画幅。 |\n| `resolution` | string | 否 | `prompt --hd` | 默认 1k。选择 2k 自动添加 --hd，支持 V9、V8.1、V8.2 和 Niji 8。 |\n| `imageCount` | integer | 否 | `n` | 固定一次提交。 |\n| `providerOptions` | object | 否 | `prompt` | 版本、风格化、差异度、怪异度、原始风格、参考权重、种子、V7 渲染质量、平铺、实验美学、风格版本、个性化代码和排除词。 |\n\n## 上游请求模板逐字段清单\n\n下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。\n\n| 上游位置 | 值或转换表达式 |\n| --- | --- |\n| `create.method` | `\"POST\"` |\n| `create.path` | `\"/v1/midjourney/tasks\"` |\n| `create.contentType` | `\"application/json\"` |\n| `create.body.model` | `{\"$ref\":\"request.model\"}` |\n| `create.body.prompt` | `{\"$concat\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},{\"$if\":{\"condition\":{\"$and\":[{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v\\|version\\|niji)\\\\b\"]},0]}},{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.version\"}}}},0]},{\"$ne\":[{\"$ref\":\"request.providerOptions.zfzone-midjourney.version\"},\"auto\"]}]},\"then\":{\"$if\":{\"condition\":{\"$in\":[{\"$ref\":\"request.providerOptions.zfzone-midjourney.version\"},[\"niji 7\",\"niji 8\"]]},\"then\":{\"$concat\":[\" --\",{\"$ref\":\"request.providerOptions.zfzone-midjourney.version\"}]},\"else\":{\"$concat\":[\" --v \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.version\"}]}}},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$ne\":[{\"$coalesce\":[{\"$ref\":\"request.aspectRatio\"},\"auto\"]},\"auto\"]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:ar\\|aspect)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --ar \",{\"$coalesce\":[{\"$ref\":\"request.aspectRatio\"},\"auto\"]}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$eq\":[{\"$lower\":{\"$coalesce\":[{\"$ref\":\"request.resolution\"},\"1k\"]}},\"2k\"]},{\"$eq\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)[\\\\s\\\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]\\|$)\"]},0]}]},\"then\":\" --hd\",\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$eq\":[{\"$ref\":\"request.providerOptions.zfzone-midjourney.raw\"},true]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:raw\\|style\\\\s+raw)\\\\b\"]},0]}}]},\"then\":\" --raw\",\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.stylize\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:s\\|stylize)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --s \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.stylize\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.chaos\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:c\\|chaos)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --c \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.chaos\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.weird\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:w\\|weird)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --w \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.weird\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.imageWeight\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:iw)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --iw \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.imageWeight\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.styleReference\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:sref)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --sref \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.styleReference\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.styleWeight\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:sw)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --sw \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.styleWeight\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.seed\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:seed)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --seed \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.seed\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.mjQuality\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:q\\|quality)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --q \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.mjQuality\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$eq\":[{\"$ref\":\"request.providerOptions.zfzone-midjourney.tile\"},true]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:tile)\\\\b\"]},0]}}]},\"then\":\" --tile\",\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.exp\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:exp)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --exp \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.exp\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.styleVersion\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:sv)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --sv \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.styleVersion\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.profile\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:p\\|profile)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --p \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.profile\"}]},\"else\":null}},{\"$if\":{\"condition\":{\"$and\":[{\"$gt\":[{\"$len\":{\"$trim\":{\"$toString\":{\"$ref\":\"request.providerOptions.zfzone-midjourney.negativePrompt\"}}}},0]},{\"$not\":{\"$gt\":[{\"$countMatches\":[{\"$trim\":{\"$ref\":\"request.prompt\"}},\"(?i)(?:-{2,}\\|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:no)\\\\b\"]},0]}}]},\"then\":{\"$concat\":[\" --no \",{\"$ref\":\"request.providerOptions.zfzone-midjourney.negativePrompt\"}]},\"else\":null}}]}` |\n| `create.body.n` | `1` |\n| `create.body.images` | `{\"$omitEmpty\":{\"$map\":{\"from\":{\"$sortByOrder\":{\"$ref\":\"request.images\"}},\"as\":\"item\",\"in\":{\"$ref\":\"item.value\"}}}}` |\n| `poll.method` | `\"GET\"` |\n| `poll.path` | `\"/v1/midjourney/tasks/{{taskId}}\"` |\n\n## Provider 扩展键\n\n- `providerOptions.zfzone-midjourney.chaos`\n- `providerOptions.zfzone-midjourney.exp`\n- `providerOptions.zfzone-midjourney.imageWeight`\n- `providerOptions.zfzone-midjourney.mjQuality`\n- `providerOptions.zfzone-midjourney.negativePrompt`\n- `providerOptions.zfzone-midjourney.profile`\n- `providerOptions.zfzone-midjourney.raw`\n- `providerOptions.zfzone-midjourney.seed`\n- `providerOptions.zfzone-midjourney.styleReference`\n- `providerOptions.zfzone-midjourney.styleVersion`\n- `providerOptions.zfzone-midjourney.styleWeight`\n- `providerOptions.zfzone-midjourney.stylize`\n- `providerOptions.zfzone-midjourney.tile`\n- `providerOptions.zfzone-midjourney.version`\n- `providerOptions.zfzone-midjourney.weird`\n\n动态模型或工作流允许使用文档声明的完整 `parameters/input/extra_body` 对象；该对象是协议本身的开放 schema，不会被宿主裁剪。\n\n## 响应映射逐字段清单\n\n| 映射位置 | 上游路径或转换表达式 |\n| --- | --- |\n| `response.taskId` | `{\"$coalesce\":[{\"$ref\":\"response.id\"},{\"$ref\":\"taskId\"}]}` |\n| `response.status` | `{\"$if\":{\"condition\":{\"$or\":[{\"$eq\":[{\"$upper\":{\"$ref\":\"response.status\"}},\"REQUIRES_REVIEW\"]},{\"$and\":[{\"$eq\":[{\"$upper\":{\"$ref\":\"response.status\"}},\"SUCCESS\"]},{\"$not\":{\"$and\":[{\"$eq\":[{\"$len\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}}},4]},{\"$eq\":[{\"$len\":{\"$filter\":{\"from\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}},\"as\":\"url\",\"where\":{\"$gt\":[{\"$countMatches\":[{\"$ref\":\"url\"},\"^https?://[^/\\\\s]+\"]},0]}}}},4]}]}}]}]},\"then\":\"failed\",\"else\":{\"$if\":{\"condition\":{\"$eq\":[{\"$upper\":{\"$ref\":\"response.status\"}},\"NOT_START\"]},\"then\":\"pending\",\"else\":{\"$upper\":{\"$ref\":\"response.status\"}}}}}}` |\n| `response.images` | `{\"$if\":{\"condition\":{\"$and\":[{\"$eq\":[{\"$upper\":{\"$ref\":\"response.status\"}},\"SUCCESS\"]},{\"$and\":[{\"$eq\":[{\"$len\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}}},4]},{\"$eq\":[{\"$len\":{\"$filter\":{\"from\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}},\"as\":\"url\",\"where\":{\"$gt\":[{\"$countMatches\":[{\"$ref\":\"url\"},\"^https?://[^/\\\\s]+\"]},0]}}}},4]}]}]},\"then\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}},\"else\":null}}` |\n| `response.message` | `{\"$if\":{\"condition\":{\"$eq\":[{\"$upper\":{\"$ref\":\"response.status\"}},\"REQUIRES_REVIEW\"]},\"then\":\"REQUIRES_REVIEW：请保留任务号核对原单，不要重复提交。\",\"else\":{\"$if\":{\"condition\":{\"$and\":[{\"$eq\":[{\"$upper\":{\"$ref\":\"response.status\"}},\"SUCCESS\"]},{\"$not\":{\"$and\":[{\"$eq\":[{\"$len\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}}},4]},{\"$eq\":[{\"$len\":{\"$filter\":{\"from\":{\"$map\":{\"from\":{\"$ref\":\"response.data\"},\"as\":\"entry\",\"in\":{\"$ref\":\"entry.url\"}}},\"as\":\"url\",\"where\":{\"$gt\":[{\"$countMatches\":[{\"$ref\":\"url\"},\"^https?://[^/\\\\s]+\"]},0]}}}},4]}]}}]},\"then\":\"返回的四张图片不完整，请核对原任务。\",\"else\":{\"$coalesce\":[{\"$ref\":\"response.error.message\"},{\"$ref\":\"response.error\"},{\"$ref\":\"response.message\"}]}}}}}` |\n| `response.resultEphemeral` | `true` |\n\n## 响应与错误\n\n插件把上游 task/status/text/media/usage 映射为统一结果。临时媒体 URL 标记为 ephemeral，由宿主立即下载持久化。HTTP 错误、业务 code 和 error object 保持失败语义，不包装成成功。\n\n## 兼容边界\n\n提交 POST /v1/midjourney/tasks 后读取 id，由影策定时 GET /v1/midjourney/tasks/{id}。SUCCESS 读取 data[].url。FAILURE、REQUIRES_REVIEW 停止查询，保留原单。V9 支持标准和高清，含参数最多 6000 个 UTF-16 单元。提示词已写版本、画幅或风格参数时优先使用手写值。手写画质必须与面板一致。仅 V7 可设 --q 0.25、0.5、1；--exp 仅适用于 V7、V8.x。不开放 --thinking、--draft、融图、识图或续作。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"zfzone-midjourney\",\n  \"name\": \"ZFZONE Midjourney\",\n  \"version\": \"1.1.0\",\n  \"author\": \"ZFZONE / 影策\",\n  \"description\": \"ZFZONE Midjourney 文生图与垫图，Fast / Relax 两种速度，标准或原生高清，每次返回四张独立图片。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"zfzone-midjourney\",\n        \"label\": \"ZFZONE Midjourney\",\n        \"capabilities\": [\n          \"image\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://zfzone.xyz\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"imageParameters\": [\n          {\n            \"name\": \"size\",\n            \"label\": \"画幅比例\",\n            \"type\": \"string\",\n            \"binding\": \"aspectRatio\",\n            \"encoding\": \"ratio\",\n            \"values\": [\n              \"auto\",\n              \"1:1\",\n              \"3:2\",\n              \"2:3\",\n              \"4:3\",\n              \"3:4\",\n              \"4:5\",\n              \"5:4\",\n              \"16:9\",\n              \"9:16\",\n              \"21:9\",\n              \"9:21\",\n              \"2:1\",\n              \"1:2\"\n            ],\n            \"default\": \"auto\"\n          },\n          {\n            \"name\": \"imageResolution\",\n            \"label\": \"分辨率\",\n            \"type\": \"string\",\n            \"binding\": \"resolution\",\n            \"values\": [\n              \"1k\",\n              \"2k\"\n            ],\n            \"default\": \"1k\",\n            \"pricing\": true\n          },\n          {\n            \"name\": \"count\",\n            \"label\": \"生成组数\",\n            \"type\": \"integer\",\n            \"binding\": \"imageCount\",\n            \"min\": 1,\n            \"max\": 1,\n            \"default\": 1\n          },\n          {\n            \"name\": \"version\",\n            \"label\": \"MJ 版本\",\n            \"type\": \"string\",\n            \"binding\": \"providerOptions.zfzone-midjourney.version\",\n            \"values\": [\n              \"auto\",\n              \"8.2\",\n              \"8.1\",\n              \"9\",\n              \"7\",\n              \"niji 8\",\n              \"niji 7\"\n            ],\n            \"default\": \"auto\"\n          },\n          {\n            \"name\": \"raw\",\n            \"label\": \"原始风格\",\n            \"type\": \"boolean\",\n            \"binding\": \"providerOptions.zfzone-midjourney.raw\",\n            \"default\": false\n          },\n          {\n            \"name\": \"stylize\",\n            \"label\": \"风格化\",\n            \"type\": \"integer\",\n            \"binding\": \"providerOptions.zfzone-midjourney.stylize\",\n            \"min\": 0,\n            \"max\": 1000\n          },\n          {\n            \"name\": \"chaos\",\n            \"label\": \"差异度\",\n            \"type\": \"integer\",\n            \"binding\": \"providerOptions.zfzone-midjourney.chaos\",\n            \"min\": 0,\n            \"max\": 100\n          },\n          {\n            \"name\": \"weird\",\n            \"label\": \"怪异度\",\n            \"type\": \"integer\",\n            \"binding\": \"providerOptions.zfzone-midjourney.weird\",\n            \"min\": 0,\n            \"max\": 3000\n          },\n          {\n            \"name\": \"imageWeight\",\n            \"label\": \"垫图权重\",\n            \"type\": \"number\",\n            \"binding\": \"providerOptions.zfzone-midjourney.imageWeight\",\n            \"min\": 0,\n            \"max\": 3,\n            \"step\": 0.1\n          },\n          {\n            \"name\": \"styleReference\",\n            \"label\": \"风格参考图 URL 或风格码\",\n            \"type\": \"string\",\n            \"binding\": \"providerOptions.zfzone-midjourney.styleReference\",\n            \"maxLength\": 2048\n          },\n          {\n            \"name\": \"styleWeight\",\n            \"label\": \"风格参考权重\",\n            \"type\": \"integer\",\n            \"binding\": \"providerOptions.zfzone-midjourney.styleWeight\",\n            \"min\": 0,\n            \"max\": 1000\n          },\n          {\n            \"name\": \"seed\",\n            \"label\": \"随机种子\",\n            \"type\": \"integer\",\n            \"binding\": \"providerOptions.zfzone-midjourney.seed\",\n            \"min\": 0,\n            \"max\": 4294967295\n          },\n          {\n            \"name\": \"mjQuality\",\n            \"label\": \"V7 渲染质量\",\n            \"type\": \"string\",\n            \"binding\": \"providerOptions.zfzone-midjourney.mjQuality\",\n            \"values\": [\n              \"0.25\",\n              \"0.5\",\n              \"1\"\n            ]\n          },\n          {\n            \"name\": \"tile\",\n            \"label\": \"无缝贴图\",\n            \"type\": \"boolean\",\n            \"binding\": \"providerOptions.zfzone-midjourney.tile\"\n          },\n          {\n            \"name\": \"exp\",\n            \"label\": \"实验美学\",\n            \"type\": \"integer\",\n            \"binding\": \"providerOptions.zfzone-midjourney.exp\",\n            \"min\": 0,\n            \"max\": 100\n          },\n          {\n            \"name\": \"styleVersion\",\n            \"label\": \"风格参考版本\",\n            \"type\": \"string\",\n            \"binding\": \"providerOptions.zfzone-midjourney.styleVersion\",\n            \"maxLength\": 8\n          },\n          {\n            \"name\": \"profile\",\n            \"label\": \"个性化代码\",\n            \"type\": \"string\",\n            \"binding\": \"providerOptions.zfzone-midjourney.profile\",\n            \"maxLength\": 256\n          },\n          {\n            \"name\": \"negativePrompt\",\n            \"label\": \"排除元素\",\n            \"type\": \"string\",\n            \"binding\": \"providerOptions.zfzone-midjourney.negativePrompt\",\n            \"maxLength\": 1024\n          }\n        ],\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"mj-fast 或 mj-relax，速度由模型决定。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"手写同名提示词参数优先。可直接使用 --tile、--exp、--sv 等版本支持的开关。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"required\": false,\n            \"mapping\": \"images\",\n            \"description\": \"最多四张，按顺序发送公网 HTTPS 地址或图片 Data URL，编码合计不超过 8 MiB。\"\n          },\n          {\n            \"name\": \"aspectRatio\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"prompt --ar\",\n            \"description\": \"自动时不追加画幅。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"required\": false,\n            \"mapping\": \"prompt --hd\",\n            \"description\": \"默认 1k。选择 2k 自动添加 --hd，支持 V9、V8.1、V8.2 和 Niji 8。\"\n          },\n          {\n            \"name\": \"imageCount\",\n            \"type\": \"integer\",\n            \"required\": false,\n            \"mapping\": \"n\",\n            \"description\": \"固定一次提交。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"prompt\",\n            \"description\": \"版本、风格化、差异度、怪异度、原始风格、参考权重、种子、V7 渲染质量、平铺、实验美学、风格版本、个性化代码和排除词。\"\n          }\n        ],\n        \"validations\": [\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$ref\": \"request.model\"\n                },\n                [\n                  \"mj-fast\",\n                  \"mj-relax\"\n                ]\n              ]\n            },\n            \"message\": \"请选择 mj-fast、mj-relax。\"\n          },\n          {\n            \"assert\": {\n              \"$and\": [\n                {\n                  \"$gt\": [\n                    {\n                      \"$len\": {\n                        \"$trim\": {\n                          \"$ref\": \"request.prompt\"\n                        }\n                      }\n                    },\n                    0\n                  ]\n                },\n                {\n                  \"$lte\": [\n                    {\n                      \"$len\": {\n                        \"$trim\": {\n                          \"$ref\": \"request.prompt\"\n                        }\n                      }\n                    },\n                    10000\n                  ]\n                }\n              ]\n            },\n            \"message\": \"请填写不超过 10000 字符的提示词。\"\n          },\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.imageCount\"\n                    },\n                    1\n                  ]\n                },\n                [\n                  0,\n                  1\n                ]\n              ]\n            },\n            \"message\": \"每次只能提交一组，返回四张独立图片。\"\n          },\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$coalesce\": [\n                    {\n                      \"$ref\": \"request.aspectRatio\"\n                    },\n                    \"auto\"\n                  ]\n                },\n                [\n                  \"auto\",\n                  \"1:1\",\n                  \"3:2\",\n                  \"2:3\",\n                  \"4:3\",\n                  \"3:4\",\n                  \"4:5\",\n                  \"5:4\",\n                  \"16:9\",\n                  \"9:16\",\n                  \"21:9\",\n                  \"9:21\",\n                  \"2:1\",\n                  \"1:2\"\n                ]\n              ]\n            },\n            \"message\": \"请选择支持的画幅比例，或使用自动并在提示词中写 --ar。\"\n          },\n          {\n            \"assert\": {\n              \"$in\": [\n                {\n                  \"$lower\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"request.resolution\"\n                      },\n                      \"1k\"\n                    ]\n                  }\n                },\n                [\n                  \"1k\",\n                  \"2k\"\n                ]\n              ]\n            },\n            \"message\": \"分辨率仅支持 1K 或 2K。\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$len\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.images\"\n                    }\n                  }\n                },\n                4\n              ]\n            },\n            \"message\": \"垫图最多四张。\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$len\": {\n                    \"$filter\": {\n                      \"from\": {\n                        \"$sortByOrder\": {\n                          \"$ref\": \"request.images\"\n                        }\n                      },\n                      \"as\": \"img\",\n                      \"where\": {\n                        \"$or\": [\n                          {\n                            \"$eq\": [\n                              {\n                                \"$ref\": \"img.role\"\n                              },\n                              \"mask\"\n                            ]\n                          },\n                          {\n                            \"$not\": {\n                              \"$or\": [\n                                {\n                                  \"$publicHttpsUrl\": {\n                                    \"$ref\": \"img.value\"\n                                  }\n                                },\n                                {\n                                  \"$gt\": [\n                                    {\n                                      \"$countMatches\": [\n                                        {\n                                          \"$ref\": \"img.value\"\n                                        },\n                                        \"^data:image/(png|jpeg|webp);base64,\"\n                                      ]\n                                    },\n                                    0\n                                  ]\n                                }\n                              ]\n                            }\n                          }\n                        ]\n                      }\n                    }\n                  }\n                },\n                0\n              ]\n            },\n            \"message\": \"请使用公网 HTTPS 图片或 PNG、JPEG、WebP Data URL，不支持蒙版。\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$sum\": {\n                    \"$map\": {\n                      \"from\": {\n                        \"$sortByOrder\": {\n                          \"$ref\": \"request.images\"\n                        }\n                      },\n                      \"as\": \"img\",\n                      \"in\": {\n                        \"$len\": {\n                          \"$ref\": \"img.value\"\n                        }\n                      }\n                    }\n                  }\n                },\n                8388608\n              ]\n            },\n            \"message\": \"参考图编码合计不能超过 8 MiB。\"\n          },\n          {\n            \"assert\": {\n              \"$and\": [\n                {\n                  \"$lte\": [\n                    {\n                      \"$countMatches\": [\n                        {\n                          \"$trim\": {\n                            \"$ref\": \"request.prompt\"\n                          }\n                        },\n                        \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\\\s\\\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]|$)\"\n                      ]\n                    },\n                    1\n                  ]\n                },\n                {\n                  \"$or\": [\n                    {\n                      \"$eq\": [\n                        {\n                          \"$countMatches\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.prompt\"\n                              }\n                            },\n                            \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\\\s\\\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]|$)\"\n                          ]\n                        },\n                        0\n                      ]\n                    },\n                    {\n                      \"$eq\": [\n                        {\n                          \"$countMatches\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.prompt\"\n                              }\n                            },\n                            \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\\\s\\\\p{Z}]*[hｈＨ][dｄＤ](?:[^a-z0-9_]|$)\"\n                          ]\n                        },\n                        {\n                          \"$if\": {\n                            \"condition\": {\n                              \"$eq\": [\n                                {\n                                  \"$lower\": {\n                                    \"$coalesce\": [\n                                      {\n                                        \"$ref\": \"request.resolution\"\n                                      },\n                                      \"1k\"\n                                    ]\n                                  }\n                                },\n                                \"2k\"\n                              ]\n                            },\n                            \"then\": 1,\n                            \"else\": 0\n                          }\n                        }\n                      ]\n                    }\n                  ]\n                }\n              ]\n            },\n            \"message\": \"画质参数与分辨率冲突或重复。使用 --hd 请选 2K，使用 --sd 请选 1K。\"\n          },\n          {\n            \"assert\": {\n              \"$lte\": [\n                {\n                  \"$countMatches\": [\n                    {\n                      \"$trim\": {\n                        \"$ref\": \"request.prompt\"\n                      }\n                    },\n                    \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v|version|niji)\\\\b\"\n                  ]\n                },\n                1\n              ]\n            },\n            \"message\": \"请只选择一个 MJ 版本。\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$gt\": [\n                      {\n                        \"$countMatches\": [\n                          {\n                            \"$trim\": {\n                              \"$ref\": \"request.prompt\"\n                            }\n                          },\n                          \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v|version|niji)\\\\b\"\n                        ]\n                      },\n                      0\n                    ]\n                  }\n                },\n                {\n                  \"$gt\": [\n                    {\n                      \"$countMatches\": [\n                        {\n                          \"$trim\": {\n                            \"$ref\": \"request.prompt\"\n                          }\n                        },\n                        \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:(?:v|version)\\\\s+(?:7|9|8\\\\.[12])|niji\\\\s+[78])(?:[\\\\s\\\\p{Z}]|$)\"\n                      ]\n                    },\n                    0\n                  ]\n                }\n              ]\n            },\n            \"message\": \"仅支持 V7、V8.1、V8.2、V9、Niji 7 和 Niji 8。\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$countMatches\": [\n                    {\n                      \"$trim\": {\n                        \"$ref\": \"request.prompt\"\n                      }\n                    },\n                    \"\\\\{[^{}]*[,，][^{}]*\\\\}\"\n                  ]\n                },\n                0\n              ]\n            },\n            \"message\": \"一次只可提交一组，请移除花括号排列。\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$eq\": [\n                      {\n                        \"$lower\": {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"request.resolution\"\n                            },\n                            \"1k\"\n                          ]\n                        }\n                      },\n                      \"2k\"\n                    ]\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$not\": {\n                        \"$gt\": [\n                          {\n                            \"$countMatches\": [\n                              {\n                                \"$trim\": {\n                                  \"$ref\": \"request.prompt\"\n                                }\n                              },\n                              \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v|version|niji)\\\\b\"\n                            ]\n                          },\n                          0\n                        ]\n                      }\n                    },\n                    \"then\": {\n                      \"$in\": [\n                        {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                            },\n                            \"auto\"\n                          ]\n                        },\n                        [\n                          \"auto\",\n                          \"9\",\n                          \"8.1\",\n                          \"8.2\",\n                          \"niji 8\"\n                        ]\n                      ]\n                    },\n                    \"else\": {\n                      \"$gt\": [\n                        {\n                          \"$countMatches\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.prompt\"\n                              }\n                            },\n                            \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:(?:v|version)\\\\s+(?:9|8\\\\.[12])|niji\\\\s+8)(?:[\\\\s\\\\p{Z}]|$)\"\n                          ]\n                        },\n                        0\n                      ]\n                    }\n                  }\n                }\n              ]\n            },\n            \"message\": \"2K 仅支持 V9、V8.1、V8.2 和 Niji 8。\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$or\": [\n                      {\n                        \"$gt\": [\n                          {\n                            \"$len\": {\n                              \"$trim\": {\n                                \"$toString\": {\n                                  \"$ref\": \"request.providerOptions.zfzone-midjourney.mjQuality\"\n                                }\n                              }\n                            }\n                          },\n                          0\n                        ]\n                      },\n                      {\n                        \"$gt\": [\n                          {\n                            \"$countMatches\": [\n                              {\n                                \"$trim\": {\n                                  \"$ref\": \"request.prompt\"\n                                }\n                              },\n                              \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:q|quality)\\\\b\"\n                            ]\n                          },\n                          0\n                        ]\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$and\": [\n                    {\n                      \"$if\": {\n                        \"condition\": {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v|version|niji)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        },\n                        \"then\": {\n                          \"$in\": [\n                            {\n                              \"$coalesce\": [\n                                {\n                                  \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                                },\n                                \"auto\"\n                              ]\n                            },\n                            [\n                              \"7\"\n                            ]\n                          ]\n                        },\n                        \"else\": {\n                          \"$gt\": [\n                            {\n                              \"$countMatches\": [\n                                {\n                                  \"$trim\": {\n                                    \"$ref\": \"request.prompt\"\n                                  }\n                                },\n                                \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:(?:v|version)\\\\s+7)(?:[\\\\s\\\\p{Z}]|$)\"\n                              ]\n                            },\n                            0\n                          ]\n                        }\n                      }\n                    },\n                    {\n                      \"$lte\": [\n                        {\n                          \"$countMatches\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.prompt\"\n                              }\n                            },\n                            \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:q|quality)\\\\b\"\n                          ]\n                        },\n                        1\n                      ]\n                    },\n                    {\n                      \"$or\": [\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:q|quality)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        },\n                        {\n                          \"$gt\": [\n                            {\n                              \"$countMatches\": [\n                                {\n                                  \"$trim\": {\n                                    \"$ref\": \"request.prompt\"\n                                  }\n                                },\n                                \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:(?:q|quality)\\\\s+(?:0\\\\.25|0\\\\.5|1))(?:[\\\\s\\\\p{Z}]|$)\"\n                              ]\n                            },\n                            0\n                          ]\n                        }\n                      ]\n                    }\n                  ]\n                }\n              ]\n            },\n            \"message\": \"仅 V7 支持 --q 0.25、0.5 或 1。\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$or\": [\n                      {\n                        \"$gt\": [\n                          {\n                            \"$countMatches\": [\n                              {\n                                \"$trim\": {\n                                  \"$ref\": \"request.prompt\"\n                                }\n                              },\n                              \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:exp)\\\\b\"\n                            ]\n                          },\n                          0\n                        ]\n                      },\n                      {\n                        \"$gt\": [\n                          {\n                            \"$len\": {\n                              \"$trim\": {\n                                \"$toString\": {\n                                  \"$ref\": \"request.providerOptions.zfzone-midjourney.exp\"\n                                }\n                              }\n                            }\n                          },\n                          0\n                        ]\n                      }\n                    ]\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$not\": {\n                        \"$gt\": [\n                          {\n                            \"$countMatches\": [\n                              {\n                                \"$trim\": {\n                                  \"$ref\": \"request.prompt\"\n                                }\n                              },\n                              \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v|version|niji)\\\\b\"\n                            ]\n                          },\n                          0\n                        ]\n                      }\n                    },\n                    \"then\": {\n                      \"$in\": [\n                        {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                            },\n                            \"auto\"\n                          ]\n                        },\n                        [\n                          \"auto\",\n                          \"7\",\n                          \"8.1\",\n                          \"8.2\"\n                        ]\n                      ]\n                    },\n                    \"else\": {\n                      \"$gt\": [\n                        {\n                          \"$countMatches\": [\n                            {\n                              \"$trim\": {\n                                \"$ref\": \"request.prompt\"\n                              }\n                            },\n                            \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:(?:v|version)\\\\s+(?:7|8\\\\.[12]))(?:[\\\\s\\\\p{Z}]|$)\"\n                          ]\n                        },\n                        0\n                      ]\n                    }\n                  }\n                }\n              ]\n            },\n            \"message\": \"--exp 仅支持 V7、V8.1 和 V8.2。\"\n          },\n          {\n            \"assert\": {\n              \"$or\": [\n                {\n                  \"$not\": {\n                    \"$gt\": [\n                      {\n                        \"$len\": {\n                          \"$trim\": {\n                            \"$toString\": {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.styleVersion\"\n                            }\n                          }\n                        }\n                      },\n                      0\n                    ]\n                  }\n                },\n                {\n                  \"$eq\": [\n                    {\n                      \"$countMatches\": [\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.styleVersion\"\n                        },\n                        \"^[0-9]{1,8}$\"\n                      ]\n                    },\n                    1\n                  ]\n                }\n              ]\n            },\n            \"message\": \"风格参考版本必须为数字。\"\n          },\n          {\n            \"assert\": {\n              \"$not\": {\n                \"$gt\": [\n                  {\n                    \"$countMatches\": [\n                      {\n                        \"$trim\": {\n                          \"$ref\": \"request.prompt\"\n                        }\n                      },\n                      \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:fast|relax|turbo|repeat|r|video|draft|thinking|stop|cref|cw|oref|ow)\\\\b\"\n                    ]\n                  },\n                  0\n                ]\n              }\n            },\n            \"message\": \"请用模型选择速度，不支持批量、视频、草稿、思考、提前停止或角色与对象参考。\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$countMatches\": [\n                    {\n                      \"$ref\": \"request.providerOptions.zfzone-midjourney.styleReference\"\n                    },\n                    \"-{2,}|[‐‑‒–—―−﹘﹣－]\"\n                  ]\n                },\n                0\n              ]\n            },\n            \"message\": \"参考、排除、质量或个性化字段内不能嵌入 MJ 参数。\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$countMatches\": [\n                    {\n                      \"$ref\": \"request.providerOptions.zfzone-midjourney.negativePrompt\"\n                    },\n                    \"-{2,}|[‐‑‒–—―−﹘﹣－]\"\n                  ]\n                },\n                0\n              ]\n            },\n            \"message\": \"参考、排除、质量或个性化字段内不能嵌入 MJ 参数。\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$countMatches\": [\n                    {\n                      \"$ref\": \"request.providerOptions.zfzone-midjourney.profile\"\n                    },\n                    \"-{2,}|[‐‑‒–—―−﹘﹣－]\"\n                  ]\n                },\n                0\n              ]\n            },\n            \"message\": \"参考、排除、质量或个性化字段内不能嵌入 MJ 参数。\"\n          },\n          {\n            \"assert\": {\n              \"$eq\": [\n                {\n                  \"$countMatches\": [\n                    {\n                      \"$ref\": \"request.providerOptions.zfzone-midjourney.mjQuality\"\n                    },\n                    \"-{2,}|[‐‑‒–—―−﹘﹣－]\"\n                  ]\n                },\n                0\n              ]\n            },\n            \"message\": \"参考、排除、质量或个性化字段内不能嵌入 MJ 参数。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/midjourney/tasks\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"model\": {\n              \"$ref\": \"request.model\"\n            },\n            \"prompt\": {\n              \"$concat\": [\n                {\n                  \"$trim\": {\n                    \"$ref\": \"request.prompt\"\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:v|version|niji)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        },\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$ne\": [\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                            },\n                            \"auto\"\n                          ]\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$if\": {\n                        \"condition\": {\n                          \"$in\": [\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                            },\n                            [\n                              \"niji 7\",\n                              \"niji 8\"\n                            ]\n                          ]\n                        },\n                        \"then\": {\n                          \"$concat\": [\n                            \" --\",\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                            }\n                          ]\n                        },\n                        \"else\": {\n                          \"$concat\": [\n                            \" --v \",\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.version\"\n                            }\n                          ]\n                        }\n                      }\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$ne\": [\n                            {\n                              \"$coalesce\": [\n                                {\n                                  \"$ref\": \"request.aspectRatio\"\n                                },\n                                \"auto\"\n                              ]\n                            },\n                            \"auto\"\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:ar|aspect)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --ar \",\n                        {\n                          \"$coalesce\": [\n                            {\n                              \"$ref\": \"request.aspectRatio\"\n                            },\n                            \"auto\"\n                          ]\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$eq\": [\n                            {\n                              \"$lower\": {\n                                \"$coalesce\": [\n                                  {\n                                    \"$ref\": \"request.resolution\"\n                                  },\n                                  \"1k\"\n                                ]\n                              }\n                            },\n                            \"2k\"\n                          ]\n                        },\n                        {\n                          \"$eq\": [\n                            {\n                              \"$countMatches\": [\n                                {\n                                  \"$trim\": {\n                                    \"$ref\": \"request.prompt\"\n                                  }\n                                },\n                                \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\\\s\\\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]|$)\"\n                              ]\n                            },\n                            0\n                          ]\n                        }\n                      ]\n                    },\n                    \"then\": \" --hd\",\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$eq\": [\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.raw\"\n                            },\n                            true\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:raw|style\\\\s+raw)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": \" --raw\",\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.stylize\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:s|stylize)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --s \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.stylize\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.chaos\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:c|chaos)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --c \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.chaos\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.weird\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:w|weird)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --w \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.weird\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.imageWeight\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:iw)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --iw \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.imageWeight\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.styleReference\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:sref)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --sref \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.styleReference\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.styleWeight\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:sw)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --sw \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.styleWeight\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.seed\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:seed)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --seed \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.seed\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.mjQuality\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:q|quality)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --q \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.mjQuality\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$eq\": [\n                            {\n                              \"$ref\": \"request.providerOptions.zfzone-midjourney.tile\"\n                            },\n                            true\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:tile)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": \" --tile\",\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.exp\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:exp)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --exp \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.exp\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.styleVersion\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:sv)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --sv \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.styleVersion\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.profile\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:p|profile)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --p \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.profile\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                },\n                {\n                  \"$if\": {\n                    \"condition\": {\n                      \"$and\": [\n                        {\n                          \"$gt\": [\n                            {\n                              \"$len\": {\n                                \"$trim\": {\n                                  \"$toString\": {\n                                    \"$ref\": \"request.providerOptions.zfzone-midjourney.negativePrompt\"\n                                  }\n                                }\n                              }\n                            },\n                            0\n                          ]\n                        },\n                        {\n                          \"$not\": {\n                            \"$gt\": [\n                              {\n                                \"$countMatches\": [\n                                  {\n                                    \"$trim\": {\n                                      \"$ref\": \"request.prompt\"\n                                    }\n                                  },\n                                  \"(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\\\s*(?:no)\\\\b\"\n                                ]\n                              },\n                              0\n                            ]\n                          }\n                        }\n                      ]\n                    },\n                    \"then\": {\n                      \"$concat\": [\n                        \" --no \",\n                        {\n                          \"$ref\": \"request.providerOptions.zfzone-midjourney.negativePrompt\"\n                        }\n                      ]\n                    },\n                    \"else\": null\n                  }\n                }\n              ]\n            },\n            \"n\": 1,\n            \"images\": {\n              \"$omitEmpty\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$sortByOrder\": {\n                      \"$ref\": \"request.images\"\n                    }\n                  },\n                  \"as\": \"item\",\n                  \"in\": {\n                    \"$ref\": \"item.value\"\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/v1/midjourney/tasks/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              {\n                \"$ref\": \"response.id\"\n              },\n              {\n                \"$ref\": \"taskId\"\n              }\n            ]\n          },\n          \"status\": {\n            \"$if\": {\n              \"condition\": {\n                \"$or\": [\n                  {\n                    \"$eq\": [\n                      {\n                        \"$upper\": {\n                          \"$ref\": \"response.status\"\n                        }\n                      },\n                      \"REQUIRES_REVIEW\"\n                    ]\n                  },\n                  {\n                    \"$and\": [\n                      {\n                        \"$eq\": [\n                          {\n                            \"$upper\": {\n                              \"$ref\": \"response.status\"\n                            }\n                          },\n                          \"SUCCESS\"\n                        ]\n                      },\n                      {\n                        \"$not\": {\n                          \"$and\": [\n                            {\n                              \"$eq\": [\n                                {\n                                  \"$len\": {\n                                    \"$map\": {\n                                      \"from\": {\n                                        \"$ref\": \"response.data\"\n                                      },\n                                      \"as\": \"entry\",\n                                      \"in\": {\n                                        \"$ref\": \"entry.url\"\n                                      }\n                                    }\n                                  }\n                                },\n                                4\n                              ]\n                            },\n                            {\n                              \"$eq\": [\n                                {\n                                  \"$len\": {\n                                    \"$filter\": {\n                                      \"from\": {\n                                        \"$map\": {\n                                          \"from\": {\n                                            \"$ref\": \"response.data\"\n                                          },\n                                          \"as\": \"entry\",\n                                          \"in\": {\n                                            \"$ref\": \"entry.url\"\n                                          }\n                                        }\n                                      },\n                                      \"as\": \"url\",\n                                      \"where\": {\n                                        \"$gt\": [\n                                          {\n                                            \"$countMatches\": [\n                                              {\n                                                \"$ref\": \"url\"\n                                              },\n                                              \"^https?://[^/\\\\s]+\"\n                                            ]\n                                          },\n                                          0\n                                        ]\n                                      }\n                                    }\n                                  }\n                                },\n                                4\n                              ]\n                            }\n                          ]\n                        }\n                      }\n                    ]\n                  }\n                ]\n              },\n              \"then\": \"failed\",\n              \"else\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$eq\": [\n                      {\n                        \"$upper\": {\n                          \"$ref\": \"response.status\"\n                        }\n                      },\n                      \"NOT_START\"\n                    ]\n                  },\n                  \"then\": \"pending\",\n                  \"else\": {\n                    \"$upper\": {\n                      \"$ref\": \"response.status\"\n                    }\n                  }\n                }\n              }\n            }\n          },\n          \"images\": {\n            \"$if\": {\n              \"condition\": {\n                \"$and\": [\n                  {\n                    \"$eq\": [\n                      {\n                        \"$upper\": {\n                          \"$ref\": \"response.status\"\n                        }\n                      },\n                      \"SUCCESS\"\n                    ]\n                  },\n                  {\n                    \"$and\": [\n                      {\n                        \"$eq\": [\n                          {\n                            \"$len\": {\n                              \"$map\": {\n                                \"from\": {\n                                  \"$ref\": \"response.data\"\n                                },\n                                \"as\": \"entry\",\n                                \"in\": {\n                                  \"$ref\": \"entry.url\"\n                                }\n                              }\n                            }\n                          },\n                          4\n                        ]\n                      },\n                      {\n                        \"$eq\": [\n                          {\n                            \"$len\": {\n                              \"$filter\": {\n                                \"from\": {\n                                  \"$map\": {\n                                    \"from\": {\n                                      \"$ref\": \"response.data\"\n                                    },\n                                    \"as\": \"entry\",\n                                    \"in\": {\n                                      \"$ref\": \"entry.url\"\n                                    }\n                                  }\n                                },\n                                \"as\": \"url\",\n                                \"where\": {\n                                  \"$gt\": [\n                                    {\n                                      \"$countMatches\": [\n                                        {\n                                          \"$ref\": \"url\"\n                                        },\n                                        \"^https?://[^/\\\\s]+\"\n                                      ]\n                                    },\n                                    0\n                                  ]\n                                }\n                              }\n                            }\n                          },\n                          4\n                        ]\n                      }\n                    ]\n                  }\n                ]\n              },\n              \"then\": {\n                \"$map\": {\n                  \"from\": {\n                    \"$ref\": \"response.data\"\n                  },\n                  \"as\": \"entry\",\n                  \"in\": {\n                    \"$ref\": \"entry.url\"\n                  }\n                }\n              },\n              \"else\": null\n            }\n          },\n          \"message\": {\n            \"$if\": {\n              \"condition\": {\n                \"$eq\": [\n                  {\n                    \"$upper\": {\n                      \"$ref\": \"response.status\"\n                    }\n                  },\n                  \"REQUIRES_REVIEW\"\n                ]\n              },\n              \"then\": \"REQUIRES_REVIEW：请保留任务号核对原单，不要重复提交。\",\n              \"else\": {\n                \"$if\": {\n                  \"condition\": {\n                    \"$and\": [\n                      {\n                        \"$eq\": [\n                          {\n                            \"$upper\": {\n                              \"$ref\": \"response.status\"\n                            }\n                          },\n                          \"SUCCESS\"\n                        ]\n                      },\n                      {\n                        \"$not\": {\n                          \"$and\": [\n                            {\n                              \"$eq\": [\n                                {\n                                  \"$len\": {\n                                    \"$map\": {\n                                      \"from\": {\n                                        \"$ref\": \"response.data\"\n                                      },\n                                      \"as\": \"entry\",\n                                      \"in\": {\n                                        \"$ref\": \"entry.url\"\n                                      }\n                                    }\n                                  }\n                                },\n                                4\n                              ]\n                            },\n                            {\n                              \"$eq\": [\n                                {\n                                  \"$len\": {\n                                    \"$filter\": {\n                                      \"from\": {\n                                        \"$map\": {\n                                          \"from\": {\n                                            \"$ref\": \"response.data\"\n                                          },\n                                          \"as\": \"entry\",\n                                          \"in\": {\n                                            \"$ref\": \"entry.url\"\n                                          }\n                                        }\n                                      },\n                                      \"as\": \"url\",\n                                      \"where\": {\n                                        \"$gt\": [\n                                          {\n                                            \"$countMatches\": [\n                                              {\n                                                \"$ref\": \"url\"\n                                              },\n                                              \"^https?://[^/\\\\s]+\"\n                                            ]\n                                          },\n                                          0\n                                        ]\n                                      }\n                                    }\n                                  }\n                                },\n                                4\n                              ]\n                            }\n                          ]\n                        }\n                      }\n                    ]\n                  },\n                  \"then\": \"返回的四张图片不完整，请核对原任务。\",\n                  \"else\": {\n                    \"$coalesce\": [\n                      {\n                        \"$ref\": \"response.error.message\"\n                      },\n                      {\n                        \"$ref\": \"response.error\"\n                      },\n                      {\n                        \"$ref\": \"response.message\"\n                      }\n                    ]\n                  }\n                }\n              }\n            }\n          },\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "zfzone-midjourney",
+        "label": "ZFZONE Midjourney",
+        "capabilities": [
+          "image"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://zfzone.xyz",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "bearer",
+          "field": "apiKey"
+        },
+        "imageParameters": [
+          {
+            "name": "size",
+            "label": "画幅比例",
+            "type": "string",
+            "binding": "aspectRatio",
+            "encoding": "ratio",
+            "values": [
+              "auto",
+              "1:1",
+              "3:2",
+              "2:3",
+              "4:3",
+              "3:4",
+              "4:5",
+              "5:4",
+              "16:9",
+              "9:16",
+              "21:9",
+              "9:21",
+              "2:1",
+              "1:2"
+            ],
+            "default": "auto"
+          },
+          {
+            "name": "imageResolution",
+            "label": "分辨率",
+            "type": "string",
+            "binding": "resolution",
+            "values": [
+              "1k",
+              "2k"
+            ],
+            "default": "1k",
+            "pricing": true
+          },
+          {
+            "name": "count",
+            "label": "生成组数",
+            "type": "integer",
+            "binding": "imageCount",
+            "min": 1,
+            "max": 1,
+            "default": 1
+          },
+          {
+            "name": "version",
+            "label": "MJ 版本",
+            "type": "string",
+            "binding": "providerOptions.zfzone-midjourney.version",
+            "values": [
+              "auto",
+              "8.2",
+              "8.1",
+              "9",
+              "7",
+              "niji 8",
+              "niji 7"
+            ],
+            "default": "auto"
+          },
+          {
+            "name": "raw",
+            "label": "原始风格",
+            "type": "boolean",
+            "binding": "providerOptions.zfzone-midjourney.raw",
+            "default": false
+          },
+          {
+            "name": "stylize",
+            "label": "风格化",
+            "type": "integer",
+            "binding": "providerOptions.zfzone-midjourney.stylize",
+            "min": 0,
+            "max": 1000
+          },
+          {
+            "name": "chaos",
+            "label": "差异度",
+            "type": "integer",
+            "binding": "providerOptions.zfzone-midjourney.chaos",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "name": "weird",
+            "label": "怪异度",
+            "type": "integer",
+            "binding": "providerOptions.zfzone-midjourney.weird",
+            "min": 0,
+            "max": 3000
+          },
+          {
+            "name": "imageWeight",
+            "label": "垫图权重",
+            "type": "number",
+            "binding": "providerOptions.zfzone-midjourney.imageWeight",
+            "min": 0,
+            "max": 3,
+            "step": 0.1
+          },
+          {
+            "name": "styleReference",
+            "label": "风格参考图 URL 或风格码",
+            "type": "string",
+            "binding": "providerOptions.zfzone-midjourney.styleReference",
+            "maxLength": 2048
+          },
+          {
+            "name": "styleWeight",
+            "label": "风格参考权重",
+            "type": "integer",
+            "binding": "providerOptions.zfzone-midjourney.styleWeight",
+            "min": 0,
+            "max": 1000
+          },
+          {
+            "name": "seed",
+            "label": "随机种子",
+            "type": "integer",
+            "binding": "providerOptions.zfzone-midjourney.seed",
+            "min": 0,
+            "max": 4294967295
+          },
+          {
+            "name": "mjQuality",
+            "label": "V7 渲染质量",
+            "type": "string",
+            "binding": "providerOptions.zfzone-midjourney.mjQuality",
+            "values": [
+              "0.25",
+              "0.5",
+              "1"
+            ]
+          },
+          {
+            "name": "tile",
+            "label": "无缝贴图",
+            "type": "boolean",
+            "binding": "providerOptions.zfzone-midjourney.tile"
+          },
+          {
+            "name": "exp",
+            "label": "实验美学",
+            "type": "integer",
+            "binding": "providerOptions.zfzone-midjourney.exp",
+            "min": 0,
+            "max": 100
+          },
+          {
+            "name": "styleVersion",
+            "label": "风格参考版本",
+            "type": "string",
+            "binding": "providerOptions.zfzone-midjourney.styleVersion",
+            "maxLength": 8
+          },
+          {
+            "name": "profile",
+            "label": "个性化代码",
+            "type": "string",
+            "binding": "providerOptions.zfzone-midjourney.profile",
+            "maxLength": 256
+          },
+          {
+            "name": "negativePrompt",
+            "label": "排除元素",
+            "type": "string",
+            "binding": "providerOptions.zfzone-midjourney.negativePrompt",
+            "maxLength": 1024
+          }
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "mj-fast 或 mj-relax，速度由模型决定。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "prompt",
+            "description": "手写同名提示词参数优先。可直接使用 --tile、--exp、--sv 等版本支持的开关。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "required": false,
+            "mapping": "images",
+            "description": "最多四张，按顺序发送公网 HTTPS 地址或图片 Data URL，编码合计不超过 8 MiB。"
+          },
+          {
+            "name": "aspectRatio",
+            "type": "string",
+            "required": false,
+            "mapping": "prompt --ar",
+            "description": "自动时不追加画幅。"
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "mapping": "prompt --hd",
+            "description": "默认 1k。选择 2k 自动添加 --hd，支持 V9、V8.1、V8.2 和 Niji 8。"
+          },
+          {
+            "name": "imageCount",
+            "type": "integer",
+            "required": false,
+            "mapping": "n",
+            "description": "固定一次提交。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "prompt",
+            "description": "版本、风格化、差异度、怪异度、原始风格、参考权重、种子、V7 渲染质量、平铺、实验美学、风格版本、个性化代码和排除词。"
+          }
+        ],
+        "validations": [
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$ref": "request.model"
+                },
+                [
+                  "mj-fast",
+                  "mj-relax"
+                ]
+              ]
+            },
+            "message": "请选择 mj-fast、mj-relax。"
+          },
+          {
+            "assert": {
+              "$and": [
+                {
+                  "$gt": [
+                    {
+                      "$len": {
+                        "$trim": {
+                          "$ref": "request.prompt"
+                        }
+                      }
+                    },
+                    0
+                  ]
+                },
+                {
+                  "$lte": [
+                    {
+                      "$len": {
+                        "$trim": {
+                          "$ref": "request.prompt"
+                        }
+                      }
+                    },
+                    10000
+                  ]
+                }
+              ]
+            },
+            "message": "请填写不超过 10000 字符的提示词。"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.imageCount"
+                    },
+                    1
+                  ]
+                },
+                [
+                  0,
+                  1
+                ]
+              ]
+            },
+            "message": "每次只能提交一组，返回四张独立图片。"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$coalesce": [
+                    {
+                      "$ref": "request.aspectRatio"
+                    },
+                    "auto"
+                  ]
+                },
+                [
+                  "auto",
+                  "1:1",
+                  "3:2",
+                  "2:3",
+                  "4:3",
+                  "3:4",
+                  "4:5",
+                  "5:4",
+                  "16:9",
+                  "9:16",
+                  "21:9",
+                  "9:21",
+                  "2:1",
+                  "1:2"
+                ]
+              ]
+            },
+            "message": "请选择支持的画幅比例，或使用自动并在提示词中写 --ar。"
+          },
+          {
+            "assert": {
+              "$in": [
+                {
+                  "$lower": {
+                    "$coalesce": [
+                      {
+                        "$ref": "request.resolution"
+                      },
+                      "1k"
+                    ]
+                  }
+                },
+                [
+                  "1k",
+                  "2k"
+                ]
+              ]
+            },
+            "message": "分辨率仅支持 1K 或 2K。"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$len": {
+                    "$sortByOrder": {
+                      "$ref": "request.images"
+                    }
+                  }
+                },
+                4
+              ]
+            },
+            "message": "垫图最多四张。"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$len": {
+                    "$filter": {
+                      "from": {
+                        "$sortByOrder": {
+                          "$ref": "request.images"
+                        }
+                      },
+                      "as": "img",
+                      "where": {
+                        "$or": [
+                          {
+                            "$eq": [
+                              {
+                                "$ref": "img.role"
+                              },
+                              "mask"
+                            ]
+                          },
+                          {
+                            "$not": {
+                              "$or": [
+                                {
+                                  "$publicHttpsUrl": {
+                                    "$ref": "img.value"
+                                  }
+                                },
+                                {
+                                  "$gt": [
+                                    {
+                                      "$countMatches": [
+                                        {
+                                          "$ref": "img.value"
+                                        },
+                                        "^data:image/(png|jpeg|webp);base64,"
+                                      ]
+                                    },
+                                    0
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                0
+              ]
+            },
+            "message": "请使用公网 HTTPS 图片或 PNG、JPEG、WebP Data URL，不支持蒙版。"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$sum": {
+                    "$map": {
+                      "from": {
+                        "$sortByOrder": {
+                          "$ref": "request.images"
+                        }
+                      },
+                      "as": "img",
+                      "in": {
+                        "$len": {
+                          "$ref": "img.value"
+                        }
+                      }
+                    }
+                  }
+                },
+                8388608
+              ]
+            },
+            "message": "参考图编码合计不能超过 8 MiB。"
+          },
+          {
+            "assert": {
+              "$and": [
+                {
+                  "$lte": [
+                    {
+                      "$countMatches": [
+                        {
+                          "$trim": {
+                            "$ref": "request.prompt"
+                          }
+                        },
+                        "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\s\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]|$)"
+                      ]
+                    },
+                    1
+                  ]
+                },
+                {
+                  "$or": [
+                    {
+                      "$eq": [
+                        {
+                          "$countMatches": [
+                            {
+                              "$trim": {
+                                "$ref": "request.prompt"
+                              }
+                            },
+                            "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\s\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]|$)"
+                          ]
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      "$eq": [
+                        {
+                          "$countMatches": [
+                            {
+                              "$trim": {
+                                "$ref": "request.prompt"
+                              }
+                            },
+                            "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\s\\p{Z}]*[hｈＨ][dｄＤ](?:[^a-z0-9_]|$)"
+                          ]
+                        },
+                        {
+                          "$if": {
+                            "condition": {
+                              "$eq": [
+                                {
+                                  "$lower": {
+                                    "$coalesce": [
+                                      {
+                                        "$ref": "request.resolution"
+                                      },
+                                      "1k"
+                                    ]
+                                  }
+                                },
+                                "2k"
+                              ]
+                            },
+                            "then": 1,
+                            "else": 0
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "画质参数与分辨率冲突或重复。使用 --hd 请选 2K，使用 --sd 请选 1K。"
+          },
+          {
+            "assert": {
+              "$lte": [
+                {
+                  "$countMatches": [
+                    {
+                      "$trim": {
+                        "$ref": "request.prompt"
+                      }
+                    },
+                    "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:v|version|niji)\\b"
+                  ]
+                },
+                1
+              ]
+            },
+            "message": "请只选择一个 MJ 版本。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$gt": [
+                      {
+                        "$countMatches": [
+                          {
+                            "$trim": {
+                              "$ref": "request.prompt"
+                            }
+                          },
+                          "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:v|version|niji)\\b"
+                        ]
+                      },
+                      0
+                    ]
+                  }
+                },
+                {
+                  "$gt": [
+                    {
+                      "$countMatches": [
+                        {
+                          "$trim": {
+                            "$ref": "request.prompt"
+                          }
+                        },
+                        "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:(?:v|version)\\s+(?:7|9|8\\.[12])|niji\\s+[78])(?:[\\s\\p{Z}]|$)"
+                      ]
+                    },
+                    0
+                  ]
+                }
+              ]
+            },
+            "message": "仅支持 V7、V8.1、V8.2、V9、Niji 7 和 Niji 8。"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$countMatches": [
+                    {
+                      "$trim": {
+                        "$ref": "request.prompt"
+                      }
+                    },
+                    "\\{[^{}]*[,，][^{}]*\\}"
+                  ]
+                },
+                0
+              ]
+            },
+            "message": "一次只可提交一组，请移除花括号排列。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$eq": [
+                      {
+                        "$lower": {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.resolution"
+                            },
+                            "1k"
+                          ]
+                        }
+                      },
+                      "2k"
+                    ]
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$not": {
+                        "$gt": [
+                          {
+                            "$countMatches": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.prompt"
+                                }
+                              },
+                              "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:v|version|niji)\\b"
+                            ]
+                          },
+                          0
+                        ]
+                      }
+                    },
+                    "then": {
+                      "$in": [
+                        {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.version"
+                            },
+                            "auto"
+                          ]
+                        },
+                        [
+                          "auto",
+                          "9",
+                          "8.1",
+                          "8.2",
+                          "niji 8"
+                        ]
+                      ]
+                    },
+                    "else": {
+                      "$gt": [
+                        {
+                          "$countMatches": [
+                            {
+                              "$trim": {
+                                "$ref": "request.prompt"
+                              }
+                            },
+                            "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:(?:v|version)\\s+(?:9|8\\.[12])|niji\\s+8)(?:[\\s\\p{Z}]|$)"
+                          ]
+                        },
+                        0
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "message": "2K 仅支持 V9、V8.1、V8.2 和 Niji 8。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$or": [
+                      {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$trim": {
+                                "$toString": {
+                                  "$ref": "request.providerOptions.zfzone-midjourney.mjQuality"
+                                }
+                              }
+                            }
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "$gt": [
+                          {
+                            "$countMatches": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.prompt"
+                                }
+                              },
+                              "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:q|quality)\\b"
+                            ]
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$and": [
+                    {
+                      "$if": {
+                        "condition": {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:v|version|niji)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        },
+                        "then": {
+                          "$in": [
+                            {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.providerOptions.zfzone-midjourney.version"
+                                },
+                                "auto"
+                              ]
+                            },
+                            [
+                              "7"
+                            ]
+                          ]
+                        },
+                        "else": {
+                          "$gt": [
+                            {
+                              "$countMatches": [
+                                {
+                                  "$trim": {
+                                    "$ref": "request.prompt"
+                                  }
+                                },
+                                "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:(?:v|version)\\s+7)(?:[\\s\\p{Z}]|$)"
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "$lte": [
+                        {
+                          "$countMatches": [
+                            {
+                              "$trim": {
+                                "$ref": "request.prompt"
+                              }
+                            },
+                            "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:q|quality)\\b"
+                          ]
+                        },
+                        1
+                      ]
+                    },
+                    {
+                      "$or": [
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:q|quality)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        },
+                        {
+                          "$gt": [
+                            {
+                              "$countMatches": [
+                                {
+                                  "$trim": {
+                                    "$ref": "request.prompt"
+                                  }
+                                },
+                                "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:(?:q|quality)\\s+(?:0\\.25|0\\.5|1))(?:[\\s\\p{Z}]|$)"
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "message": "仅 V7 支持 --q 0.25、0.5 或 1。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$or": [
+                      {
+                        "$gt": [
+                          {
+                            "$countMatches": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.prompt"
+                                }
+                              },
+                              "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:exp)\\b"
+                            ]
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "$gt": [
+                          {
+                            "$len": {
+                              "$trim": {
+                                "$toString": {
+                                  "$ref": "request.providerOptions.zfzone-midjourney.exp"
+                                }
+                              }
+                            }
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$not": {
+                        "$gt": [
+                          {
+                            "$countMatches": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.prompt"
+                                }
+                              },
+                              "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:v|version|niji)\\b"
+                            ]
+                          },
+                          0
+                        ]
+                      }
+                    },
+                    "then": {
+                      "$in": [
+                        {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.version"
+                            },
+                            "auto"
+                          ]
+                        },
+                        [
+                          "auto",
+                          "7",
+                          "8.1",
+                          "8.2"
+                        ]
+                      ]
+                    },
+                    "else": {
+                      "$gt": [
+                        {
+                          "$countMatches": [
+                            {
+                              "$trim": {
+                                "$ref": "request.prompt"
+                              }
+                            },
+                            "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:(?:v|version)\\s+(?:7|8\\.[12]))(?:[\\s\\p{Z}]|$)"
+                          ]
+                        },
+                        0
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "message": "--exp 仅支持 V7、V8.1 和 V8.2。"
+          },
+          {
+            "assert": {
+              "$or": [
+                {
+                  "$not": {
+                    "$gt": [
+                      {
+                        "$len": {
+                          "$trim": {
+                            "$toString": {
+                              "$ref": "request.providerOptions.zfzone-midjourney.styleVersion"
+                            }
+                          }
+                        }
+                      },
+                      0
+                    ]
+                  }
+                },
+                {
+                  "$eq": [
+                    {
+                      "$countMatches": [
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.styleVersion"
+                        },
+                        "^[0-9]{1,8}$"
+                      ]
+                    },
+                    1
+                  ]
+                }
+              ]
+            },
+            "message": "风格参考版本必须为数字。"
+          },
+          {
+            "assert": {
+              "$not": {
+                "$gt": [
+                  {
+                    "$countMatches": [
+                      {
+                        "$trim": {
+                          "$ref": "request.prompt"
+                        }
+                      },
+                      "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:fast|relax|turbo|repeat|r|video|draft|thinking|stop|cref|cw|oref|ow)\\b"
+                    ]
+                  },
+                  0
+                ]
+              }
+            },
+            "message": "请用模型选择速度，不支持批量、视频、草稿、思考、提前停止或角色与对象参考。"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$countMatches": [
+                    {
+                      "$ref": "request.providerOptions.zfzone-midjourney.styleReference"
+                    },
+                    "-{2,}|[‐‑‒–—―−﹘﹣－]"
+                  ]
+                },
+                0
+              ]
+            },
+            "message": "参考、排除、质量或个性化字段内不能嵌入 MJ 参数。"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$countMatches": [
+                    {
+                      "$ref": "request.providerOptions.zfzone-midjourney.negativePrompt"
+                    },
+                    "-{2,}|[‐‑‒–—―−﹘﹣－]"
+                  ]
+                },
+                0
+              ]
+            },
+            "message": "参考、排除、质量或个性化字段内不能嵌入 MJ 参数。"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$countMatches": [
+                    {
+                      "$ref": "request.providerOptions.zfzone-midjourney.profile"
+                    },
+                    "-{2,}|[‐‑‒–—―−﹘﹣－]"
+                  ]
+                },
+                0
+              ]
+            },
+            "message": "参考、排除、质量或个性化字段内不能嵌入 MJ 参数。"
+          },
+          {
+            "assert": {
+              "$eq": [
+                {
+                  "$countMatches": [
+                    {
+                      "$ref": "request.providerOptions.zfzone-midjourney.mjQuality"
+                    },
+                    "-{2,}|[‐‑‒–—―−﹘﹣－]"
+                  ]
+                },
+                0
+              ]
+            },
+            "message": "参考、排除、质量或个性化字段内不能嵌入 MJ 参数。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/midjourney/tasks",
+          "contentType": "application/json",
+          "body": {
+            "model": {
+              "$ref": "request.model"
+            },
+            "prompt": {
+              "$concat": [
+                {
+                  "$trim": {
+                    "$ref": "request.prompt"
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:v|version|niji)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        },
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.version"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$ne": [
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.version"
+                            },
+                            "auto"
+                          ]
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$if": {
+                        "condition": {
+                          "$in": [
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.version"
+                            },
+                            [
+                              "niji 7",
+                              "niji 8"
+                            ]
+                          ]
+                        },
+                        "then": {
+                          "$concat": [
+                            " --",
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.version"
+                            }
+                          ]
+                        },
+                        "else": {
+                          "$concat": [
+                            " --v ",
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.version"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$ne": [
+                            {
+                              "$coalesce": [
+                                {
+                                  "$ref": "request.aspectRatio"
+                                },
+                                "auto"
+                              ]
+                            },
+                            "auto"
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:ar|aspect)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --ar ",
+                        {
+                          "$coalesce": [
+                            {
+                              "$ref": "request.aspectRatio"
+                            },
+                            "auto"
+                          ]
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$eq": [
+                            {
+                              "$lower": {
+                                "$coalesce": [
+                                  {
+                                    "$ref": "request.resolution"
+                                  },
+                                  "1k"
+                                ]
+                              }
+                            },
+                            "2k"
+                          ]
+                        },
+                        {
+                          "$eq": [
+                            {
+                              "$countMatches": [
+                                {
+                                  "$trim": {
+                                    "$ref": "request.prompt"
+                                  }
+                                },
+                                "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)[\\s\\p{Z}]*[hsｈＨｓＳ][dｄＤ](?:[^a-z0-9_]|$)"
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      ]
+                    },
+                    "then": " --hd",
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$eq": [
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.raw"
+                            },
+                            true
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:raw|style\\s+raw)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": " --raw",
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.stylize"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:s|stylize)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --s ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.stylize"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.chaos"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:c|chaos)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --c ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.chaos"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.weird"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:w|weird)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --w ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.weird"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.imageWeight"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:iw)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --iw ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.imageWeight"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.styleReference"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:sref)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --sref ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.styleReference"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.styleWeight"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:sw)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --sw ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.styleWeight"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.seed"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:seed)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --seed ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.seed"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.mjQuality"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:q|quality)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --q ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.mjQuality"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$eq": [
+                            {
+                              "$ref": "request.providerOptions.zfzone-midjourney.tile"
+                            },
+                            true
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:tile)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": " --tile",
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.exp"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:exp)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --exp ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.exp"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.styleVersion"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:sv)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --sv ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.styleVersion"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.profile"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:p|profile)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --p ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.profile"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                },
+                {
+                  "$if": {
+                    "condition": {
+                      "$and": [
+                        {
+                          "$gt": [
+                            {
+                              "$len": {
+                                "$trim": {
+                                  "$toString": {
+                                    "$ref": "request.providerOptions.zfzone-midjourney.negativePrompt"
+                                  }
+                                }
+                              }
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "$not": {
+                            "$gt": [
+                              {
+                                "$countMatches": [
+                                  {
+                                    "$trim": {
+                                      "$ref": "request.prompt"
+                                    }
+                                  },
+                                  "(?i)(?:-{2,}|[‐‑‒–—―−﹘﹣－]+)\\s*(?:no)\\b"
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "$concat": [
+                        " --no ",
+                        {
+                          "$ref": "request.providerOptions.zfzone-midjourney.negativePrompt"
+                        }
+                      ]
+                    },
+                    "else": null
+                  }
+                }
+              ]
+            },
+            "n": 1,
+            "images": {
+              "$omitEmpty": {
+                "$map": {
+                  "from": {
+                    "$sortByOrder": {
+                      "$ref": "request.images"
+                    }
+                  },
+                  "as": "item",
+                  "in": {
+                    "$ref": "item.value"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "poll": {
+          "method": "GET",
+          "path": "/v1/midjourney/tasks/{{taskId}}"
+        },
+        "response": {
+          "taskId": {
+            "$coalesce": [
+              {
+                "$ref": "response.id"
+              },
+              {
+                "$ref": "taskId"
+              }
+            ]
+          },
+          "status": {
+            "$if": {
+              "condition": {
+                "$or": [
+                  {
+                    "$eq": [
+                      {
+                        "$upper": {
+                          "$ref": "response.status"
+                        }
+                      },
+                      "REQUIRES_REVIEW"
+                    ]
+                  },
+                  {
+                    "$and": [
+                      {
+                        "$eq": [
+                          {
+                            "$upper": {
+                              "$ref": "response.status"
+                            }
+                          },
+                          "SUCCESS"
+                        ]
+                      },
+                      {
+                        "$not": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$len": {
+                                    "$map": {
+                                      "from": {
+                                        "$ref": "response.data"
+                                      },
+                                      "as": "entry",
+                                      "in": {
+                                        "$ref": "entry.url"
+                                      }
+                                    }
+                                  }
+                                },
+                                4
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$len": {
+                                    "$filter": {
+                                      "from": {
+                                        "$map": {
+                                          "from": {
+                                            "$ref": "response.data"
+                                          },
+                                          "as": "entry",
+                                          "in": {
+                                            "$ref": "entry.url"
+                                          }
+                                        }
+                                      },
+                                      "as": "url",
+                                      "where": {
+                                        "$gt": [
+                                          {
+                                            "$countMatches": [
+                                              {
+                                                "$ref": "url"
+                                              },
+                                              "^https?://[^/\\s]+"
+                                            ]
+                                          },
+                                          0
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                4
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "then": "failed",
+              "else": {
+                "$if": {
+                  "condition": {
+                    "$eq": [
+                      {
+                        "$upper": {
+                          "$ref": "response.status"
+                        }
+                      },
+                      "NOT_START"
+                    ]
+                  },
+                  "then": "pending",
+                  "else": {
+                    "$upper": {
+                      "$ref": "response.status"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "images": {
+            "$if": {
+              "condition": {
+                "$and": [
+                  {
+                    "$eq": [
+                      {
+                        "$upper": {
+                          "$ref": "response.status"
+                        }
+                      },
+                      "SUCCESS"
+                    ]
+                  },
+                  {
+                    "$and": [
+                      {
+                        "$eq": [
+                          {
+                            "$len": {
+                              "$map": {
+                                "from": {
+                                  "$ref": "response.data"
+                                },
+                                "as": "entry",
+                                "in": {
+                                  "$ref": "entry.url"
+                                }
+                              }
+                            }
+                          },
+                          4
+                        ]
+                      },
+                      {
+                        "$eq": [
+                          {
+                            "$len": {
+                              "$filter": {
+                                "from": {
+                                  "$map": {
+                                    "from": {
+                                      "$ref": "response.data"
+                                    },
+                                    "as": "entry",
+                                    "in": {
+                                      "$ref": "entry.url"
+                                    }
+                                  }
+                                },
+                                "as": "url",
+                                "where": {
+                                  "$gt": [
+                                    {
+                                      "$countMatches": [
+                                        {
+                                          "$ref": "url"
+                                        },
+                                        "^https?://[^/\\s]+"
+                                      ]
+                                    },
+                                    0
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          4
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "then": {
+                "$map": {
+                  "from": {
+                    "$ref": "response.data"
+                  },
+                  "as": "entry",
+                  "in": {
+                    "$ref": "entry.url"
+                  }
+                }
+              },
+              "else": null
+            }
+          },
+          "message": {
+            "$if": {
+              "condition": {
+                "$eq": [
+                  {
+                    "$upper": {
+                      "$ref": "response.status"
+                    }
+                  },
+                  "REQUIRES_REVIEW"
+                ]
+              },
+              "then": "REQUIRES_REVIEW：请保留任务号核对原单，不要重复提交。",
+              "else": {
+                "$if": {
+                  "condition": {
+                    "$and": [
+                      {
+                        "$eq": [
+                          {
+                            "$upper": {
+                              "$ref": "response.status"
+                            }
+                          },
+                          "SUCCESS"
+                        ]
+                      },
+                      {
+                        "$not": {
+                          "$and": [
+                            {
+                              "$eq": [
+                                {
+                                  "$len": {
+                                    "$map": {
+                                      "from": {
+                                        "$ref": "response.data"
+                                      },
+                                      "as": "entry",
+                                      "in": {
+                                        "$ref": "entry.url"
+                                      }
+                                    }
+                                  }
+                                },
+                                4
+                              ]
+                            },
+                            {
+                              "$eq": [
+                                {
+                                  "$len": {
+                                    "$filter": {
+                                      "from": {
+                                        "$map": {
+                                          "from": {
+                                            "$ref": "response.data"
+                                          },
+                                          "as": "entry",
+                                          "in": {
+                                            "$ref": "entry.url"
+                                          }
+                                        }
+                                      },
+                                      "as": "url",
+                                      "where": {
+                                        "$gt": [
+                                          {
+                                            "$countMatches": [
+                                              {
+                                                "$ref": "url"
+                                              },
+                                              "^https?://[^/\\s]+"
+                                            ]
+                                          },
+                                          0
+                                        ]
+                                      }
+                                    }
+                                  }
+                                },
+                                4
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "then": "返回的四张图片不完整，请核对原任务。",
+                  "else": {
+                    "$coalesce": [
+                      {
+                        "$ref": "response.error.message"
+                      },
+                      {
+                        "$ref": "response.error"
+                      },
+                      {
+                        "$ref": "response.message"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "resultEphemeral": true
+        }
+      }
+    ]
+  }
+}

@@ -6,6 +6,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { ModelPicker } from "@/components/model-picker";
 import { defaultImageParamsForModel } from "@/lib/model-selection";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { loadRasterImage } from "@/lib/image-raster";
 import type { PixelSize } from "@/lib/canvas/image-operation-plan";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -40,7 +41,7 @@ export type CanvasImageRegionEditPayload = {
     annotatedDataUrl: string;
     /** 透明像素为可编辑区域；仅在模型支持蒙版时提交。 */
     maskDataUrl: string;
-    generationConfig?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "quality" | "count" | "transparentBackground">>;
+    generationConfig?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "quality" | "imageParameters" | "imageResolution" | "count" | "transparentBackground">>;
 };
 
 type RegionEditorProps = {
@@ -285,8 +286,8 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
             setError(failure instanceof Error ? failure.message : "区域标注导出失败");
             return;
         }
-        const { model, quality, count, transparentBackground } = settings;
-        onConfirm({ prompt: trimmedPrompt, regions: orderedRegions, size, annotatedDataUrl, maskDataUrl, generationConfig: { model, imageModel: model, size: settings.size, quality, count, transparentBackground } });
+        const { model, quality, count, transparentBackground, imageParameters, imageResolution } = settings;
+        onConfirm({ prompt: trimmedPrompt, regions: orderedRegions, size, annotatedDataUrl, maskDataUrl, generationConfig: { model, imageModel: model, size: settings.size, quality, count, transparentBackground, imageParameters, imageResolution } });
     };
 
     const percentStyle = (rect: Omit<ImageEditRegion, "index">): CSSProperties =>
@@ -493,6 +494,8 @@ function RegionEditor({ image, config, onClose, onConfirm }: RegionEditorProps) 
                         <div className="rgn-footer-row">
                             <CanvasImageSettingsPopover
                                 config={settings}
+                                prompt={trimmedPrompt}
+                                referenceCount={Math.min(2, modelCapabilityConfigFor(settings, settings.model).image?.references.maxImages ?? 0)}
                                 placement="topLeft"
                                 buttonClassName="!h-9 !max-w-[220px] !justify-start !rounded-[var(--r-lg)] !px-3 !text-[var(--fs-label)]"
                                 onConfigChange={(key, value) => setSettings((previous) => ({ ...previous, [key]: value }))}

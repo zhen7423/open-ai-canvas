@@ -3,6 +3,7 @@ import type { ThinkingRequest } from "@/lib/text-thinking";
 import { createClientUUID } from "@/lib/client-id";
 import { normalizeAudioFormatForConfig, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
 import { imageParameterRequest } from "@/lib/image-parameters";
+import { isMidjourneyModel, midjourneyPlan } from "@/lib/midjourney";
 import { getMediaBlob } from "@/services/file-storage";
 import { getImageBlob } from "@/services/image-storage";
 import { resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
@@ -322,6 +323,12 @@ function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepa
     const layeredGeneration = mode === "image" ? parseLayeredGenerationMetadata(metadata?.layeredGeneration, modelCapabilityConfigFor(config, config.model).image?.layeredGeneration) : null;
     const workflow = resolveGenerationWorkflowExecution(config, mode);
     const logicalModelId = workflow ? "" : logicalModelIDForConfig(config);
+    const providerConfig = backendProviderConfig(config, mode);
+    if (mode === "image" && !workflow && "imageParameters" in providerConfig && providerConfig.imageParameters && isMidjourneyModel(config, config.model)) {
+        const plan = midjourneyPlan(providerConfig.imageParameters, prompt, prepared.referenceImages.length);
+        if (plan.errors.length) throw new Error(plan.errors[0]);
+        providerConfig.imageParameters = plan.values;
+    }
     return {
         ...(projectId ? { projectId } : {}),
         type: `canvas_${mode}`,
@@ -334,9 +341,13 @@ function backendGenerationTaskInput(options: BackendGenerationTaskOptions, prepa
             mode,
             prompt,
             ...(workflow ? { execution: workflowPublicExecution(workflow) } : {}),
-            config: backendProviderConfig(config, mode),
+            config: providerConfig,
             ...(layeredGeneration ? { layering: layeredGeneration } : {}),
-            capabilityOptions: logicalModelId ? { ...logicalCapabilityOptions(config, mode), ...(layeredGeneration ? { layerCount: layeredGeneration.layerCount } : {}) } : layeredGeneration ? { layerCount: layeredGeneration.layerCount } : undefined,
+            capabilityOptions: logicalModelId
+                ? { ...(("imageParameters" in providerConfig && providerConfig.imageParameters) || logicalCapabilityOptions(config, mode)), ...(layeredGeneration ? { layerCount: layeredGeneration.layerCount } : {}) }
+                : layeredGeneration
+                  ? { layerCount: layeredGeneration.layerCount }
+                  : undefined,
             textHistory: options.textHistory,
             ...(mode === "text" ? { textOptions: { stream: options.streamText !== false, ...(options.thinkingLevel ? { thinkingLevel: options.thinkingLevel } : {}) } } : {}),
             referenceImages: prepared.referenceImages,

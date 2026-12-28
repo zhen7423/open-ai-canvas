@@ -40,6 +40,8 @@ const aspectOptions: AspectOption[] = [
 
 type ImageSettingsPanelProps = {
     config: AiConfig;
+    prompt?: string;
+    referenceCount?: number;
     onConfigChange: (key: "quality" | "imageResolution" | "size" | "transparentBackground" | "count" | "imageParameters", value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
@@ -71,6 +73,8 @@ export function ImageProfileControls({
     config,
     profile,
     protocol,
+    prompt,
+    referenceCount,
     priceTiers = [],
     onConfigChange,
     theme,
@@ -98,7 +102,19 @@ export function ImageProfileControls({
             <ImageSettingsTheme theme={theme}>
                 <div className={className}>
                     {showTitle ? <div className="mb-3 text-base font-semibold">图像设置</div> : null}
-                    <ImageParameterFields profile={profile} config={config} onChange={onConfigChange} showSize={showSize} showCount={showCount} showQuality={showQuality} showTransparent={showTransparent} countLimit={countLimit} />
+                    <ImageParameterFields
+                        profile={profile}
+                        protocol={protocol}
+                        prompt={prompt}
+                        referenceCount={referenceCount}
+                        config={config}
+                        onChange={onConfigChange}
+                        showSize={showSize}
+                        showCount={showCount}
+                        showQuality={showQuality}
+                        showTransparent={showTransparent}
+                        countLimit={countLimit}
+                    />
                 </div>
             </ImageSettingsTheme>
         );

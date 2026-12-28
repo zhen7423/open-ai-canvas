@@ -23,6 +23,16 @@ export type ImageParameter = {
     enabled?: boolean;
 };
 
+export function isMidjourneyProtocol(protocol?: string) {
+    return protocol === "anymodelx-midjourney" || protocol === "zfzone-midjourney";
+}
+
+// These controls depend on the selected version or on attached references.
+// A model-level default would be reinserted even when the field is hidden.
+export function conditionalMidjourneyField(field: ImageParameter, protocol?: string) {
+    return isMidjourneyProtocol(protocol || field.binding?.split(".")[1]) && ["mjQuality", "exp", "styleWeight", "styleVersion", "imageWeight"].includes(field.name);
+}
+
 export function imageParameterAppliesTo(field: ImageParameter, model: string) {
     return !field.models?.length || field.models.includes(model.trim().replace(/^models\//, ""));
 }
@@ -349,6 +359,7 @@ export function resolveImageParameters(profile: ImageCapabilityConfig, definitio
         const selected = values?.length ? values.filter((v) => common || imageParameterAccepts(definition, v)) : definition.values;
         if (values?.length && !selected?.length) enabled = false;
         const field = { ...definition, enabled, values: selected };
+        if (conditionalMidjourneyField(field, protocol)) return { ...field, default: undefined };
         return { ...field, default: imageParameterAccepts(field, initial) ? initial : (selected?.[0] ?? definition.default) };
     });
     // Keep private extensions visible until the target plugin can validate their

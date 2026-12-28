@@ -14,12 +14,13 @@ type SettingsPopoverProps = {
     placement?: CanvasSettingsPlacement;
     buttonClassName?: string;
     width?: number;
+    maxHeight?: number;
     onOpenChange?: (open: boolean) => void;
     getPopupContainer?: (trigger: HTMLElement) => HTMLElement;
     autoAdjustOverflow?: boolean;
 };
 
-export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, width = 356, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
+export function CanvasSettingsPopover({ label, summary, children, placement = "topLeft", buttonClassName, width = 356, maxHeight = 560, onOpenChange, getPopupContainer, autoAdjustOverflow = true }: SettingsPopoverProps) {
     const [open, setOpen] = useState(false);
     const popoverRef = usePopoverAnchorAlign(open);
     const id = useId();
@@ -51,7 +52,7 @@ export function CanvasSettingsPopover({ label, summary, children, placement = "t
                     data-canvas-wheel-scroll
                     className="canvas-image-settings-popover overflow-y-auto overscroll-contain"
                     // 100px 已覆盖外层上下间距与容器内边距（共 48px），整体始终落在视口内。
-                    style={{ width: `min(${width}px, calc(100vw - 48px))`, maxHeight: "min(560px, calc(100dvh - 100px))" }}
+                    style={{ width: `min(${width}px, calc(100vw - 48px))`, maxHeight: `min(${maxHeight}px, calc(100dvh - 100px))` }}
                     onPointerDown={(event) => event.stopPropagation()}
                     onMouseDown={(event) => event.stopPropagation()}
                     onClick={(event) => event.stopPropagation()}

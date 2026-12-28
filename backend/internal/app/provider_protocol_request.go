@@ -24,6 +24,9 @@ func protocolRequestFromInput(input canvasGenerationInput) protocol.GenerationRe
 	resolution := strings.TrimSpace(input.Config.VQuality)
 	if input.Mode == "image" {
 		resolution = strings.TrimSpace(input.Config.ImageResolution)
+		if isMidjourneyImagine(input.Config.InterfaceType) {
+			input.Prompt = normalizeMJPrompt(input.Prompt)
+		}
 	}
 	if input.Mode == "video" {
 		if !videoDurationSupported(input.VideoCapability) && input.VideoCapability.Processing == nil {

@@ -550,6 +550,11 @@ func validateImageTask(profile *ImageCapabilityConfig, input canvasGenerationInp
 			return err
 		}
 	}
+	if isMidjourneyImagine(input.Config.InterfaceType) {
+		if err := validateMidjourneyImagine(input); err != nil {
+			return err
+		}
+	}
 	modelName := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(input.Config.Model)), "models/")
 	if input.Config.InterfaceType == string(model.ChannelInterfaceGrokImage) && modelName == "grok-imagine-image-quality" {
 		const maxPromptBytes = 8000
