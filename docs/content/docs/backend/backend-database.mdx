@@ -5,6 +5,12 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## 用户外观
+
+主迁移 v134 创建 `user_appearances`，以用户 ID 为主键。首次保存时写入一行，已有账号在此之前沿用站点背景。日间和夜间各存一个背景选择。日夜媒体及助手资源通过三个索引列参与资源引用查询和清理事务复查。助手选择和动画状态映射保存在同一行。媒体仍由资源表与既有存储后端管理，SQLite 到 PostgreSQL 的复制清单包含此外观表。
+
+升级前备份数据库，使用常规 `migrate-schema up` 和 `verify`。旧版无法识别 v134 迁移记录，降级时应恢复升级前备份。
+
 ## 供应商音色绑定
 
 独立迁移 `yingceSchemaMigrations` v7 增加 `voice_provider_bindings`，主迁移版本不变。升级前备份数据库和设置加密密钥，按部署流程执行 `migrate-schema up` 与 `verify`。SQLite 迁往 PostgreSQL 的复制与验证清单包含该表。旧版本可能拒绝新迁移记录，回滚时需使用匹配的备份。回滚本地库不会撤销供应商已创建的音色或费用。
@@ -666,7 +672,7 @@ Schema 45 新增 `upload_reservations`：`id`、`user_id`、`size`、`day`、`ex
 
 `auth_sessions.reauthenticated_at` 记录当前会话的 Linux.do 重新核验时间，有效 5 分钟；`o_auth_states.reauth_user_id/reauth_session_id` 绑定发起重新核验的账号及会话。重新核验只允许原绑定的第三方身份，不创建账号或新登录会话。`auth_verifications.session_id/credential_hash` 将 `profile_email` 用途的验证码绑定到当前用户、当前会话和密码状态。密码、邮箱修改及旧会话撤销在同一事务提交；登录会话签发同时检查账号凭据，阻止并发旧密码登录在撤销之后再创建会话。升级执行 `migrate-schema up` / `verify`，禁止手工修改既有迁移记录。
 
-当前结构版本为 9001（本分支自建表使用 9000 起的保留段）；上游主线版本为 133：版本 133 补齐历史平台资源对象，132 增加积分来源分桶，131 为上传预留增加类型、跨线资格和 SQLite 账号锁表，129 增加 Yingce Bridge 编排，128 增加本地执行，127 增加短剧集告警，126 增加数据库备份任务，125 增加支付对账账单导入，124 增加任务资源引用，123 增加画布传输，122 引入资源物理对象，121 增加发现画布，120 增加短剧批处理。升级影响与回退约束见本页对应节。
+当前结构版本为 9001（本分支自建表使用 9000 起的保留段）；上游主线版本为 134：版本 134 增加个人外观表，133 补齐历史平台资源对象，132 增加积分来源分桶，131 为上传预留增加类型、跨线资格和 SQLite 账号锁表，129 增加 Yingce Bridge 编排，128 增加本地执行，127 增加短剧集告警，126 增加数据库备份任务，125 增加支付对账账单导入，124 增加任务资源引用，123 增加画布传输，122 引入资源物理对象，121 增加发现画布，120 增加短剧批处理。升级影响与回退约束见本页对应节。
 
 本分支版本 9001 `provider_egress_objects` 新增同名表，保存本地素材送往要求公网地址的渠道时因超出内联预算而镜像出去的映射，详见「出站内镜台账」；本分支先后把这张表登记在 51、55、57、58，四次都为让开上游同号，现已迁入 9000 起的保留段（57 现属 `canvas_multi_session_sync`），已按旧身份应用过的库由 `normalizeLegacyProviderEgressMigration` 在同一事务改写账本并保留原应用时间，其余情况仍拒绝启动，不要求手工修改 `schema_migrations`。另启用第二条独立迁移链 `yingceSchemaMigrations`（版本 1～4，记账表 `yingce_schema_migrations`），与主线 `schema_migrations` 物理隔离；`SchemaStatus` 随之多出 `yingceCurrent`/`yingceExpected`（期望为 4）。
 

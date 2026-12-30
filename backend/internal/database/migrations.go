@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// CurrentSchemaVersion 取本分支保留段末项（9000 起），使上游主线版本 112–133 与
+// CurrentSchemaVersion 取本分支保留段末项（9000 起），使上游主线版本 112–134 与
 // 出站内镜台账都能按序应用；主线号位仍以 {version: N} 为准，本分支的保留段不被上游占用。
 const CurrentSchemaVersion int64 = providerEgressMigrationVersion
 
@@ -459,8 +459,9 @@ var schemaMigrations = []migration{
 	}},
 	{version: 132, name: "credit_source_buckets", checksum: "sha256:credit-source-buckets-v132", apply: migrateCreditSourceBuckets},
 	{version: 133, name: "resource_objects_backfill", checksum: "sha256:resource-objects-backfill-v133", apply: migrateResourceObjects},
+	{version: 134, name: "user_appearances", checksum: "sha256:user-appearances-v134", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.UserAppearance{}) }},
 	// 本仓库分支的出站内镜台账：先后登记在 51、55、57、58，每一次都因为上游占用同号而让位
-	// （58 自上游 v1.6.9 起由 agent_memory_proposals 正式使用，上游现已推进到 126），
+	// （58 自上游 v1.6.9 起由 agent_memory_proposals 正式使用，上游现已推进到 134），
 	// 因此固定落在保留段末项 9001，不再随上游发版改号。旧账本由
 	// normalizeLegacyProviderEgressMigration 改写，不要求手工改 schema_migrations。
 	{version: providerEgressMigrationVersion, name: providerEgressMigrationName, checksum: providerEgressMigrationChecksum, apply: func(tx *gorm.DB) error {
