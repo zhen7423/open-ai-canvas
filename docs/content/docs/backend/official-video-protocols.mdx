@@ -48,6 +48,27 @@ description: 主流官方视频接口的输入模式、渠道配置与模型级�
 6. 插件用创建回执中的 `id` / `task_id` / `data.id` 每 5 秒查询 `GET /v1/videos/{task_id}`，状态取 `status` / `state` / `data.status`；成功读取 `video_url` / `data.video_url` / `result_url` / `output.url` 并立即下载持久化（链接为临时地址），失败读取 `error.message`。
 7. 按条计费，参考价 720P ¥3.8、1080P ¥14.8、4K ¥19.8（以沧元算力最新价目为准），需在渠道模型里按实际售价配置。上游对血腥、色情等违规内容拦截严格，被拒任务以失败状态返回并保留上游原因。
 
+## ZFZONE VIDEO 接入
+
+在「插件管理」导入 `fy-seedance-25.yingce-plugin`（1.3.0，SHA-256 `75b0a942c63d937ab5b0f9211bea5901ecc3a3d88f9116b6afac4ffbd855cdb0`）。插件与协议标识仍为 `fy-seedance-25`，现有 Seedance 渠道可以原位升级。重建时依次执行 `node plugin-packages/generate-catalog.mjs fy-seedance-25` 和 `node plugin-packages/pack-protocol.mjs fy-seedance-25`。
+
+### Kling 4.5 Preview-X
+
+选择 **ZFZONE VIDEO**，通过 ZFZONE 网关调用时将渠道地址设为 `https://zfzone.xyz` 并使用该网关的令牌。上游模型 ID 按网关分组中的名称填写，例如 `king-4.5-preview-x`。插件按原名提交，不自动添加前缀。更新前后端的模型预设后，重新应用模型能力，避免沿用 Seedance 的 30 秒上限。
+
+- 时长、分辨率、画幅、提示词长度、参考素材数量与角色均由上游判断，插件不做白名单限制；未指定时默认 45 秒、480p、16:9，自动画幅发送 `aspect_ratio=adaptive`。按分辨率配置每条售价。
+- 提示词按原文透传；图片、视频和音频等参考素材按请求透传。仅要求素材使用公网 HTTPS 直链或内联 data URL（本地素材按宿主规则内联或转存），由上游判断素材类型、数量和规格是否可用。
+- 提交、轮询与下载沿用下方 Seedance 的视频任务接口。
+
+### Seedance 2.5
+
+1. 原渠道保留原地址、令牌与模型名。若使用 ZFZONE 网关，选择 **ZFZONE VIDEO** 并填网关已配置的模型名，如 `Seedance-2.5-MXTH`。直连 8ip8 时沿用 `https://8ip8.com` 和 `FY-seedance-2.5-满血`。
+2. 请求体发送 `model`、`prompt`、`resolution`、`seconds`、`ratio`、`images`、`video_refs`、`audio_refs`。`resolution` 按小写透传（`2k` / `1440p` 转为 `2K`，`4k` / `2160p` 转为 `4K`，其余原样发送）；`seconds` 为整数秒，不校验上下限，未填时省略并由上游决定；`ratio` 未填或为 `auto` / `adaptive` 时发送 `auto`，其余按小写透传。
+3. 模型能力预设固定在 `fy-seedance-25`：时长 5–30 秒（默认 5）、分辨率 `720p` / `1080p` / `2k` / `4k`（默认 720p）、画幅七档（默认 auto）、提示词上限 45,000 字符；不开放生成声音和水印开关。参考素材上限 30 图、10 视频、10 音频，合计不超过 30 个，支持纯音频生视频；图片可传公网 HTTPS 直链或内联 data URL（宿主内镜会按需内联或转存本地图片），参考视频与参考音频须为公网 HTTPS 直链。以上是渠道模型可配置的能力预设，插件本身不再按这些档位或数量拦截请求。
+4. **角色透传**：模型没有独立的 `first_frame` / `last_frame` 字段，所有图片都放进 `images` 并在提示词中用 `@图片1` 等引用。插件不校验图片、视频或音频的角色，`last_frame` / `end_frame` 等也会作为对应素材发送，由上游判断是否接受；短剧续接把上一段尾帧作为普通参考图软承接（`dramaTailFrame: reference-image`）。
+5. 插件创建后每 5 秒查询 `GET /v1/videos/{task_id}`，成功读取 `video_url` 并立即下载持久化；`video_url` 缺失时回退到 `GET /v1/videos/{task_id}/content` 拉取 MP4。失败读取 `error.message` / `error`，由上游全额退回额度。
+6. 按条一口价计费，参考素材免费；需在渠道模型里按实际售价配置。模型名含 `seedance` 时会命中宿主的 Seedance 参考素材公网地址要求，本地图片由宿主按内镜规则内联或转存。
+
 ## 视频订单 API 接入
 
 在「插件管理」导入 `video-order-v1.yingce-plugin`。在「模型与渠道」的 API 网站填写服务根地址，在 Key 分组填写 API Key，再为视频渠道模型选择 **MILI**。上游模型 ID 按账号当前可用的完整名称填写，保留大小写。地址、型号和两个分辨率档的每条报价均由渠道管理。更名后修改渠道模型的上游模型 ID 即可。切换服务地址或凭据时，请保留原渠道供在途订单查询和下载。

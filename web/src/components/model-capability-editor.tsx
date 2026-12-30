@@ -485,15 +485,6 @@ function ImageCapabilityEditor({
     const stored = normalizeModelCapabilityConfig(value || { version: 1, image: defaultImageCapabilityConfig(protocol, model) }).image!;
     const profile = imageParameters ? resolveImageParameters(stored, imageParameters, model, protocol) : stored;
     const update = (patch: Partial<ImageCapabilityConfig>) => onChange?.({ version: 1, image: { ...profile, ...patch } });
-    const interactionsField = definition?.parameters?.some((parameter) => parameter.name === "extra.imageInteractions") && (
-        <ParameterField
-            label="Interactions 协议"
-            description="开启后，该渠道模型通过 /v1beta/interactions 生成图片"
-            supported={profile.interactions?.supported === true}
-            disabled={disabled}
-            onChange={(supported) => update({ interactions: { supported } })}
-        />
-    );
     const midjourneyField = supportsMidjourneyPanel(profile, protocol) && (
         <ParameterField
             label="Midjourney 专属面板"
@@ -501,6 +492,15 @@ function ImageCapabilityEditor({
             supported={profile.midjourneyEnabled === true}
             disabled={disabled}
             onChange={(midjourneyEnabled) => update({ midjourneyEnabled })}
+        />
+    );
+    const interactionsField = definition?.parameters?.some((parameter) => parameter.name === "extra.imageInteractions") && (
+        <ParameterField
+            label="Interactions 协议"
+            description="开启后，该渠道模型通过 /v1beta/interactions 生成图片"
+            supported={profile.interactions?.supported === true}
+            disabled={disabled}
+            onChange={(supported) => update({ interactions: { supported } })}
         />
     );
     const updateReferences = (patch: Partial<ImageCapabilityConfig["references"]>) => update({ references: { ...profile.references, ...patch } });

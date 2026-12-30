@@ -14,6 +14,14 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 - [ ] 添加和移除垫图、风格码或公开 HTTPS 风格直链，确认权重跟随输入出现及隐藏；无对应参考时不提交权重。普通垫图最多 4 张，编码合计不超过 8 MiB。检查明暗主题、窄屏滚动和画布焦点。
 - [ ] 真实渠道待验：一次提交一组，查询回收四张独立图，核对两档计价与待审核原单；不得自动改速、降档或重发。此面板只接普通生图与垫图，不提供独立融图、识图、续作、V9 思考或草稿操作。
 
+## FY Seedance 2.5 满血视频协议接入
+
+新增官方请求插件 `fy-seedance-25`（1.0.0）与模型能力预设，接入 8ip8.com 的 `FY-seedance-2.5-满血` 渠道（`POST /v1/videos` 异步三步协议）。插件源码在 `plugin-packages/fy-seedance-25/protocol.mjs`，注册在 `plugin-packages/generate-catalog.mjs`，生成产物为 `manifest.json` / `README.md` / `docs/interface.md` 与 `fy-seedance-25.yingce-plugin`（SHA-256 `c9898bf55db200de28b518bd7096f509b7b8c2f0f8dacea12cc3eb499ecb1606`）。能力预设写在 `backend/internal/app/video_model_presets.json`：时长 5–30 秒（默认 5）、分辨率 `720p/1080p/2k/4k`（默认 720p）、画幅 `auto/16:9/9:16/4:3/3:4/1:1/21:9`（默认 auto）、参考上限 30 图 / 10 视频 / 10 音频且合计 ≤30、提示词 45,000 字符、不开放声音与水印；`videoReferences` 用 `role-images` + `dramaTailFrame: reference-image`，短剧尾帧软承接。前端 `web/src/components/video-settings-panel.tsx` 的 Seedance 面板在声音与水印都不支持时隐藏「输出」分组。
+
+- [ ] 浏览器验收：渠道模型协议选择「FY Seedance 2.5 满血」，默认 Base URL `https://8ip8.com`，上游模型 ID `FY-seedance-2.5-满血`；画布/片场视频设置只出现 720P/1080P/2K/4K 分辨率、七档画幅、5–30 秒滑杆，无「生成声音」「添加水印」开关；提交后任务轮询到完成并下载成片；纯音频参考可提交；`last_frame` 素材被拦截且提示改用参考图；连接测试可通过。
+- 已跑：`go test ./internal/protocol/` 通过（含 `TestFYSeedance25*` 与官方插件目录校验）；`go test ./internal/app/ -run 'TestDramaSegmentTailFrameCapabilityAdaptation|TestDramaVideoProfileSupportsFirstLastFrame|TestOfficialVideoModelPresetsAreModelSpecific'` 通过；`node plugin-packages/generate-catalog.mjs fy-seedance-25` 与 `node plugin-packages/pack-protocol.mjs fy-seedance-25` 生成并打包成功。
+- 本地未覆盖：未在真实 8ip8.com 渠道调用上游验证；本机 `bun.exe` 不可用，前端 typecheck/lint/测试与 `generate-catalog.test.mjs` 需在可用环境或 CI 补跑。
+
 ## Q 版心声化身开关（作品设置 `chibiInnerVoice`）
 
 新增布尔开关，缺省关闭，旧作品读不到该键即为关，不改表结构、不需要迁移。开启后圣经、分镜与补全三步的提示词在作品事实之后各多一行说明：圣经与补全要求「为主要角色各建一条名字为『本体标准名·Q版』的独立角色条目，只用于出镜说心声，不是独立角色」；分镜说明「角色表中『角色名·Q版』是对应角色的心声化身，可作其心声的 speaker 并同时列入 characters；角色表没有对应条目的角色不启用」。三步的工序简报（`method.focus`）末尾同时追加「Q版心声化身：启用。」，超预算按标题选章时能保住相关章节。代码位置：`backend/internal/production/prompts.go`（`Settings.ChibiInnerVoice`、`ChibiInnerVoiceLine`）、`backend/internal/app/drama_types.go`（`chibiFocusNote`）、`drama_orchestrator.go` 与 `drama_late_assets.go` 的 focus 拼装；前端 `web/src/pages/projects/drama-shared.tsx` 的 `ChibiInnerVoiceField` 由新建页与制作设置共用，设置方案导出导入白名单见 `web/src/lib/drama/settings-preset-file.ts`。

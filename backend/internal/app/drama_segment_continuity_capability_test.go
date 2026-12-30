@@ -26,6 +26,7 @@ func TestDramaSegmentTailFrameCapabilityAdaptation(t *testing.T) {
 		wantTailRole       string
 	}{
 		{"cangyuan-seedance-te", "seedance-2.5-te", "reference_to_video", true, true, "reference_image"},
+		{"fy-seedance-25", "FY-seedance-2.5-满血", "reference_to_video", true, true, "reference_image"},
 		{"volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", "image_to_video", false, false, "first_frame"},
 	} {
 		t.Run(test.provider, func(t *testing.T) {
@@ -64,6 +65,7 @@ func TestDramaVideoProfileSupportsFirstLastFrame(t *testing.T) {
 		want               bool
 	}{
 		{"cangyuan-seedance-te", "seedance-2.5-te", false},
+		{"fy-seedance-25", "FY-seedance-2.5-满血", false},
 		{"volcengine-ark-seedance-25", "doubao-seedance-2-5-260628", true},
 		{"dashscope-wan3-video", "wan3.0-video-prime", true},
 	} {

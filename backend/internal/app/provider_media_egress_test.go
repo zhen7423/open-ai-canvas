@@ -920,6 +920,36 @@ func TestPreparePublicEgressImageReferencesSkipsPrivateChannel(t *testing.T) {
 	}
 }
 
+// 插件声明 requiresPublicMediaUrls 的渠道不因渠道地址在内网就跳过内镜：
+// 渠道可能只是本地中转（如 host.docker.internal），取素材的仍是公网上游，
+// 拿不到内网签名地址；此时必须照常镜像成公网地址，否则插件校验会拦下请求。
+func TestPreparePublicEgressImageReferencesMirrorsPrivateChannelWhenPluginDeclaresPublicMedia(t *testing.T) {
+	svc, dataDir := newProviderEgressTestService(t)
+	configureProviderEgress(t, svc)
+	setProviderEgressDeliveryModeRaw(t, svc, providerEgressDeliveryAlwaysMirror)
+	t.Setenv("CANVAS_PUBLIC_BASE_URL", "http://192.168.1.167:1888")
+	probe := captureEgressUploads(t, "https://yingce-egress.oss-cn-beijing.aliyuncs.com/canvas/egress/user-1/x.png")
+	seedSizedImage(t, svc, dataDir, "res-1", "user-1", 'A', 64*1024, "image/png")
+
+	input := videoEgressInput("res-1", "http://192.168.1.167:1888/api/public/resources/res-1/file")
+	input.Config = providerConfig{BaseURL: "http://host.docker.internal:3000"}
+	requirement := requireURLNeed()
+	requirement.reason = "渠道插件声明 requiresPublicMediaUrls，参考素材需可被上游取回"
+	requirement.declaredPublicMedia = true
+	if err := svc.preparePublicEgressImageReferences("user-1", &input, requirement); err != nil {
+		t.Fatal(err)
+	}
+	if len(probe.objectKeys) != 1 {
+		t.Fatalf("插件声明公网素材时内网渠道也必须镜像：%#v", probe.objectKeys)
+	}
+	if input.ReferenceImages[0].DataURL != "" {
+		t.Fatalf("全部镜像档不得内联：%s", dataURLSummary(input.ReferenceImages[0]))
+	}
+	if !strings.HasPrefix(input.ReferenceImages[0].URL, "https://yingce-egress.") {
+		t.Fatalf("地址未改写成内镜桶公网地址：%q", input.ReferenceImages[0].URL)
+	}
+}
+
 // 渠道地址没写 scheme（`192.168.1.50:3000`）时 url.Parse 解析不出 Host。
 // 若因此当作公网渠道，就会对本来能取到内网链接的自建中转强行内联/镜像——正是这条守卫要避免的回归。
 func TestPreparePublicEgressImageReferencesSkipsSchemelessPrivateChannel(t *testing.T) {

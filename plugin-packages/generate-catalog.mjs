@@ -10,6 +10,8 @@ import { videoOrderSpec } from "./video-order-v1/protocol.mjs";
 import { naonaoVideoSpec } from "./naonao/protocol.mjs";
 import { seedanceV2GatewaySpec } from "./seedance-v2-gateway/protocol.mjs";
 import { midjourneySpec } from "./zfzone-midjourney/protocol.mjs";
+import { fySeedanceSpec } from "./fy-seedance-25/protocol.mjs";
+import { kling45DealXSpec } from "./kling45-deal-x/protocol.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const scopes = ["admin.system-channel", "user.custom-channel", "canvas", "creation", "agent"];
@@ -110,6 +112,8 @@ add(videoOrderSpec({ ref, omit, coalesce, map, filter, eq, gt, gte, lte, and, le
 add(naonaoVideoSpec({ ref, omit, coalesce, map, filter, eq, gt, lte, len, conditional, sorted, bearer, jsonCreate, asyncResponse }));
 const mjTools = { ref, omit, coalesce, map, filter, eq, ne, gt, lte, and, or, not, len, trim, lower, upper, conditional, sorted, bearer, jsonCreate };
 for (const vendor of ["ZFZONE", "AnyModelX"]) add(midjourneySpec(vendor, mjTools));
+add(fySeedanceSpec({ ref, omit, coalesce, addNumbers, map, filter, eq, gt, gte, lte, and, or, len, trim, lower, toInt, conditional, sorted, bearer, jsonCreate, asyncResponse }));
+add(kling45DealXSpec({ ref, omit, coalesce, map, filter, eq, gt, gte, lte, and, or, len, trim, lower, toInt, conditional, sorted, bearer, jsonCreate, asyncResponse }));
 
 {
   // 沧元算力 /v1/videos（Seedance 直连接口）：模型名透传，字段只发文档列出的白名单。
@@ -495,7 +499,6 @@ add({
   response: arkSeedanceResponse
 });
 
-const geminiLayeredGeneration = eq(ref("request.operation"), "layered_generation");
 const geminiInteractions = eq(ref("request.extra.imageInteractions"), true);
 const geminiGeneratePath = "/v1beta/models/{{model}}:generateContent";
 const geminiSizeTier = (value) => ({

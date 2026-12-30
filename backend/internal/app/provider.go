@@ -425,14 +425,18 @@ type providerMediaHydrationPolicy struct {
 
 // providerMediaRequirement 除策略本身外还带判定原因：出站内镜要在失败文案里
 // 说清是"内置协议要求"还是"插件声明 requiresPublicMediaUrls"，运维才知道该改哪里。
+// declaredPublicMedia 区分"声明方要求公网素材"与"仅内置协议习惯用 URL"：
+// 前者即使渠道地址在内网也不能跳过出站内镜（如本地中转背后其实是公网上游）。
 type providerMediaRequirement struct {
-	policy providerMediaHydrationPolicy
-	reason string
+	policy              providerMediaHydrationPolicy
+	reason              string
+	declaredPublicMedia bool
 }
 
 func providerMediaRequirementFor(ctx context.Context, input canvasGenerationInput) providerMediaRequirement {
 	policy := providerMediaHydrationPolicy{preferURL: providerPrefersMediaURLs(input.Config.InterfaceType, input)}
 	reason := ""
+	declaredPublicMedia := false
 	switch strings.TrimSpace(input.Config.InterfaceType) {
 	case string(model.ChannelInterfaceNewAPIVideo), string(model.ChannelInterfaceNewAPIChannel1), string(model.ChannelInterfaceNewAPIChannel2), string(model.ChannelInterfaceVolcengineArkVideo), string(model.ChannelInterfaceVolcengineArkSeedance25), string(model.ChannelInterfaceVolcengineArkAgentPlanVideo), string(model.ChannelInterfaceMiniMaxVideo):
 		policy.requireURL = true
@@ -450,6 +454,7 @@ func providerMediaRequirementFor(ctx context.Context, input canvasGenerationInpu
 		policy.requireURL = true
 		policy.preferURL = true
 		reason = "渠道插件声明 requiresPublicMediaUrls，参考素材需可被上游取回"
+		declaredPublicMedia = true
 	}
 	if input.Mask != nil {
 		// 遮罩必须发真实字节，requireURL 关掉的同时原因也清空，
@@ -457,8 +462,9 @@ func providerMediaRequirementFor(ctx context.Context, input canvasGenerationInpu
 		policy.requireURL = false
 		policy.preferURL = false
 		reason = ""
+		declaredPublicMedia = false
 	}
-	return providerMediaRequirement{policy: policy, reason: reason}
+	return providerMediaRequirement{policy: policy, reason: reason, declaredPublicMedia: declaredPublicMedia}
 }
 
 // providerPrefersMediaURLs 只列出明确接受远程 URL 的协议。

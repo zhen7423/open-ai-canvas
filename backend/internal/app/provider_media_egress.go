@@ -62,7 +62,9 @@ func (s *Service) preparePublicEgressImageReferences(userID string, input *canva
 	}
 	// 渠道自己也部署在内网时（自建 NewAPI、内网方舟代理等），它取得到我们签出的内网地址，
 	// 这里必须整体跳过：强行要求内镜会让原本可用的任务变成失败。
-	if providerEgressUpstreamIsPrivate(input.Config.BaseURL) {
+	// 但插件声明 requiresPublicMediaUrls 的渠道不在此列：公网插件要求上游只能拿到公网地址，
+	// 哪怕渠道地址写的是本地中转（如 host.docker.internal），取素材的仍是公网上游。
+	if !requirement.declaredPublicMedia && providerEgressUpstreamIsPrivate(input.Config.BaseURL) {
 		return nil
 	}
 	needsMirror, err := s.providerEgressRequiredForLocalResources()

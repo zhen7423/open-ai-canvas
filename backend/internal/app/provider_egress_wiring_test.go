@@ -38,6 +38,27 @@ func TestProviderMediaRequirementForSeedanceVideosCompatible(t *testing.T) {
 	}
 }
 
+func TestProviderMediaRequirementForDeclarativePluginMarksPublicMedia(t *testing.T) {
+	// 插件声明 requiresPublicMediaUrls 时（如 FY Seedance 2.5）出站内镜不能因渠道地址在内网就跳过：
+	// 渠道可能只是本地中转，取素材的仍是公网上游。declaredPublicMedia 就是这个判据。
+	center, err := newPluginRuntime(t.TempDir())
+	if err != nil {
+		t.Fatalf("newPluginRuntime() error = %v", err)
+	}
+	ctx := withProtocolRegistry(context.Background(), center.registrySnapshot())
+	input := canvasGenerationInput{
+		Mode:   "video",
+		Config: providerConfig{InterfaceType: "fy-seedance-25", Model: "Seedance-2.5-MXTH", BaseURL: "http://host.docker.internal:3000"},
+	}
+	requirement := providerMediaRequirementFor(ctx, input)
+	if !requirement.policy.requireURL || !requirement.declaredPublicMedia {
+		t.Fatalf("插件声明公网素材时必须打标：%#v", requirement)
+	}
+	if requirement.reason == "" {
+		t.Fatal("判定原因不得为空")
+	}
+}
+
 func TestProviderMediaRequirementForPlainTextProtocol(t *testing.T) {
 	input := canvasGenerationInput{Mode: "text", Config: providerConfig{InterfaceType: string(model.ChannelInterfaceChatCompletion)}}
 	requirement := providerMediaRequirementFor(context.Background(), input)

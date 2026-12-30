@@ -2,7 +2,8 @@
  * 短剧个性化开关：账号「偏好设置 · 短剧个性化」存默认，新建作品继承、作品内可覆盖。
  * 字段与后端 production.Personalization 的 JSON 完全一致（innerVoiceMode/autoDesign/combatEnhance/
  * thrillerAtmosphere/dialogueToneTag/insertSceneDouble）。默认值保持现有技能行为逐字不变：
- * 心声闭嘴画外音、受限设计补全开、语气标注开，其余增强默认关。
+ * 心声闭嘴画外音、受限设计补全开、语气标注开；惊悚悬疑氛围档默认开（该档只作用于恐怖/悬疑场面，
+ * 对对话戏无副作用；E14 回退教训：默认关导致灵异集丢失慢静悬置节拍），其余增强默认关。
  */
 export type DramaInnerVoiceMode = "chibi" | "closed" | "visual";
 
@@ -13,7 +14,7 @@ export type DramaPersonalization = {
     autoDesign: boolean;
     /** 打戏·动作戏增强：动作/打斗场面默认采用打戏专精负载护栏与四拍节奏。 */
     combatEnhance: boolean;
-    /** 惊悚悬疑氛围档：恐怖/悬疑场面默认采用慢静悬置＋每镜异常锚点的惊悚节拍。 */
+    /** 惊悚悬疑氛围档：恐怖/悬疑场面默认采用慢静悬置＋每镜异常锚点的惊悚节拍（默认开）。 */
     thrillerAtmosphere: boolean;
     /** 台词语气标注：分镜 action 带「画面词｜语气词」两段式（默认开）；关闭只写画面动作。 */
     dialogueToneTag: boolean;
@@ -25,7 +26,7 @@ export const DEFAULT_DRAMA_PERSONALIZATION: DramaPersonalization = {
     innerVoiceMode: "closed",
     autoDesign: true,
     combatEnhance: false,
-    thrillerAtmosphere: false,
+    thrillerAtmosphere: true,
     dialogueToneTag: true,
     insertSceneDouble: false,
 };
