@@ -97,22 +97,37 @@ func TestDiscoverCanvasAndPublicHomeHallHTTPRoutes(t *testing.T) {
 		t.Fatalf("unexpected initial home-hall payload: %s", res.Body.String())
 	}
 
-	// 2. 管理员切换为 both 模式，匿名立即读取生效
-	patchBody, _ := json.Marshal(map[string]any{"homeHallMode": platform.HomeHallModeBoth})
-	req = httptest.NewRequest(http.MethodPatch, "/api/admin/settings/features", bytes.NewReader(patchBody))
-	req.Header.Set("Content-Type", "application/json")
-	req.AddCookie(adminCookie)
-	res = httptest.NewRecorder()
-	router.ServeHTTP(res, req)
-	if res.Code != http.StatusOK {
-		t.Fatalf("PATCH features = %d %s", res.Code, res.Body.String())
-	}
+	// 2. 全部关闭和重新开启后，访客与登录用户读到相同的首页模式。
+	for _, mode := range []string{platform.HomeHallModeNone, platform.HomeHallModeBoth} {
+		patchBody, _ := json.Marshal(map[string]any{"homeHallMode": mode})
+		req = httptest.NewRequest(http.MethodPatch, "/api/admin/settings/features", bytes.NewReader(patchBody))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(adminCookie)
+		res = httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			t.Fatalf("PATCH features = %d %s", res.Code, res.Body.String())
+		}
 
-	req = httptest.NewRequest(http.MethodGet, "/api/public/home-hall", nil)
-	res = httptest.NewRecorder()
-	router.ServeHTTP(res, req)
-	if err := json.Unmarshal(res.Body.Bytes(), &homeHallResp); err != nil || homeHallResp.Data.HomeHallMode != platform.HomeHallModeBoth {
-		t.Fatalf("expected updated homeHallMode=both, got %s", res.Body.String())
+		req = httptest.NewRequest(http.MethodGet, "/api/public/home-hall", nil)
+		res = httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if err := json.Unmarshal(res.Body.Bytes(), &homeHallResp); err != nil || res.Code != http.StatusOK || homeHallResp.Data.HomeHallMode != mode {
+			t.Fatalf("expected public homeHallMode=%s, got %s", mode, res.Body.String())
+		}
+
+		req = httptest.NewRequest(http.MethodGet, "/api/features", nil)
+		req.AddCookie(userCookie)
+		res = httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		var featureResp struct {
+			Data struct {
+				Features platform.FeatureAvailability `json:"features"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &featureResp); err != nil || res.Code != http.StatusOK || featureResp.Data.Features.HomeHallMode != mode || !featureResp.Data.Features.InspirationSourcesVisible {
+			t.Fatalf("expected signed-in homeHallMode=%s with sources setting preserved, got %s", mode, res.Body.String())
+		}
 	}
 
 	// 3. 准备源资源与源画布，非管理员尝试上架被拒绝（403）

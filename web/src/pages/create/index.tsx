@@ -204,9 +204,8 @@ export default function CreatePage() {
     const historyTimerRef = useRef<number | null>(null);
     const remoteHistorySnapshots = useRef(new WeakSet<CreationConversation[]>());
     const [historySync, setHistorySync] = useState<HistorySyncStatus>({ phase: "local" });
-    const storeInspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
-    const storeHomeHallMode = useUserStore((state) => state.features.homeHallMode);
-    const [publicHomeHall, setPublicHomeHall] = useState<{ homeHallMode: HomeHallMode; inspirationSourcesVisible: boolean } | null>(null);
+    const features = useUserStore((state) => state.features);
+    const [publicHomeHall, setPublicHomeHall] = useState<Awaited<ReturnType<typeof getPublicHomeHallConfig>> | null>(null);
     const [bothActiveHall, setBothActiveHall] = useState<"discover" | "inspirations">("discover");
 
     useEffect(() => {
@@ -219,16 +218,18 @@ export default function CreatePage() {
             .then((res) => {
                 if (active) setPublicHomeHall(res);
             })
-            .catch(() => {
-                // 保持默认配置兜底
+            .catch((error) => {
+                if (active) console.warn("首页展示模式读取失败", error);
             });
         return () => {
             active = false;
         };
     }, [userId]);
 
-    const effectiveHomeHallMode: HomeHallMode = userId ? storeHomeHallMode : publicHomeHall?.homeHallMode || storeHomeHallMode;
-    const inspirationSourcesVisible = userId ? storeInspirationSourcesVisible : (publicHomeHall?.inspirationSourcesVisible ?? storeInspirationSourcesVisible);
+    // 访客拿到公开配置前不挂载大厅，避免「全部关闭」时闪现默认内容。
+    const homeHall = userId ? features : publicHomeHall;
+    const homeHallMode: HomeHallMode = workspaceTeamId ? "none" : (homeHall?.homeHallMode ?? "none");
+    const activeHall = homeHallMode === "both" ? bothActiveHall : homeHallMode;
     const [conversationScope, setConversationScope] = useState<string | null>(() => (initialConversationSnapshot ? activeConversationScope : null));
     const [mode, setMode] = useState<CreationMode>(() => (workspaceTeamId ? "text" : initialComposerPreferences.mode || defaultCreationMode));
     const [prompt, setPrompt] = useState(initialDraft?.prompt ?? "");
@@ -1925,7 +1926,7 @@ export default function CreatePage() {
                                 />
                             )}
                             {workspaceTeamId ? <CreationRecentCanvases onRequireLogin={() => openAuth()} /> : null}
-                            {!workspaceTeamId && effectiveHomeHallMode === "both" ? (
+                            {homeHallMode === "both" ? (
                                 <div className="mx-auto mt-8 flex w-[min(1180px,100%)] items-center justify-between gap-3">
                                     <SegmentedControl
                                         ariaLabel="切换发现广场与灵感大厅"
@@ -1945,13 +1946,13 @@ export default function CreatePage() {
                                     </div>
                                 }
                             >
-                                {!workspaceTeamId && (effectiveHomeHallMode === "discover" || (effectiveHomeHallMode === "both" && bothActiveHall === "discover")) ? <DiscoverHall /> : null}
-                                {!workspaceTeamId && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (
+                                {activeHall === "discover" ? <DiscoverHall /> : null}
+                                {activeHall === "inspirations" ? (
                                     <InspirationHall landing={landingHome} onUse={(item) => (landingHome ? requestLandingChange({ mode: item.mode, title: item.title, prompt: fillablePrompt(item) }) : startPrompt(item.mode, fillablePrompt(item)))} />
                                 ) : null}
                             </Suspense>
                             {!workspaceTeamId && <PersonalSpaceCreditOverview />}
-                            {inspirationSourcesVisible && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (
+                            {activeHall === "inspirations" && homeHall?.inspirationSourcesVisible ? (
                                 <div className="creation-source-notice">
                                     <details>
                                         <summary>{t("create.page.sourcesSummary")}</summary>

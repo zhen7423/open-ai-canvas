@@ -74,7 +74,7 @@ description: 信封、错误码与 OpenAPI
 
 ## 发现广场与首页展示模式
 
-`GET /api/public/home-hall` 可匿名读取首页展示模式，返回 `homeHallMode`（`inspirations`、`discover` 或 `both`）和 `inspirationSourcesVisible`。响应带 `Cache-Control: no-store`。旧配置没有该字段时按 `inspirations` 处理。
+`GET /api/public/home-hall` 可匿名读取首页展示模式，返回 `homeHallMode`（`inspirations`、`discover`、`both` 或 `none`）和 `inspirationSourcesVisible`。响应带 `Cache-Control: no-store`。旧配置没有该字段时按 `inspirations` 处理。`none`（全部关闭）仅隐藏首页的灵感大厅、发现广场及来源说明，不改变来源设置、灵感同步或已上架画布的公开访问权限。
 
 管理员通过 `GET/PATCH /api/admin/settings/features` 读取或更新 `homeHallMode`。PATCH 使用完整功能配置对象，省略字段保留当前值，非法模式返回 400。`GET /api/features` 的 `data.features.homeHallMode` 供已登录首页选择布局。
 

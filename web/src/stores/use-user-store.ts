@@ -31,7 +31,8 @@ export type RuntimeLimits = {
     recycleBinRetentionDays?: number;
 };
 
-export type HomeHallMode = "inspirations" | "discover" | "both";
+export const homeHallModes = ["inspirations", "discover", "both", "none"] as const;
+export type HomeHallMode = (typeof homeHallModes)[number];
 
 export type FeatureAvailability = {
     welcomeEnabled: boolean;

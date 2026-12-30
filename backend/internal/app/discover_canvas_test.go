@@ -24,7 +24,7 @@ func TestHomeHallModeFeatureAvailabilitySwitch(t *testing.T) {
 		t.Fatalf("default HomeHallMode = %q, want %q", initial.HomeHallMode, platform.HomeHallModeInspirations)
 	}
 
-	for _, mode := range []string{platform.HomeHallModeDiscover, platform.HomeHallModeBoth, platform.HomeHallModeInspirations} {
+	for _, mode := range []string{platform.HomeHallModeDiscover, platform.HomeHallModeBoth, platform.HomeHallModeNone, platform.HomeHallModeInspirations} {
 		next := initial.FeatureAvailability
 		next.HomeHallMode = mode
 		updated, err := svc.UpdateFeatureAvailability(admin, next)

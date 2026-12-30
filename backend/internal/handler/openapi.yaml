@@ -2851,8 +2851,8 @@ paths:
     patch:
       tags: [admin]
       summary: 管理员修改功能开关并记录审计，未提交的字段保持原值
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { teamsEnabled: { type: boolean, default: false }, localBridgeEnabled: { type: boolean, default: false }, creditsEnabled: { type: boolean }, welcomeEnabled: { type: boolean }, homeHallMode: { type: string, enum: [inspirations, discover, both], default: inspirations } } } } } }
-      responses: { '200': { description: data.features 为保存后的完整设置，homeHallMode 为 inspirations、discover 或 both }, '403': { $ref: '#/components/responses/Error' } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { teamsEnabled: { type: boolean, default: false }, localBridgeEnabled: { type: boolean, default: false }, creditsEnabled: { type: boolean }, welcomeEnabled: { type: boolean }, homeHallMode: { type: string, enum: [inspirations, discover, both, none], default: inspirations } } } } } }
+      responses: { '200': { description: data.features 为保存后的完整设置，homeHallMode 为 inspirations、discover、both 或 none（首页不展示这两个板块） }, '403': { $ref: '#/components/responses/Error' } }
   /bridge/download/skill.md:
     get:
       tags: [bridge]
@@ -3046,7 +3046,7 @@ paths:
       security: []
       summary: 匿名读取首页灵感大厅与发现广场展示模式
       responses:
-        '200': { description: 'data={homeHallMode,inspirationSourcesVisible}；homeHallMode 为 inspirations、discover 或 both；Cache-Control 为 no-store' }
+        '200': { description: 'data={homeHallMode,inspirationSourcesVisible}；homeHallMode 为 inspirations、discover、both 或 none（首页不展示这两个板块）；Cache-Control 为 no-store' }
         '500': { $ref: '#/components/responses/Error' }
   /public/discover/canvases:
     get:

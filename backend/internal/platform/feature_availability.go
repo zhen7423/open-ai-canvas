@@ -34,11 +34,12 @@ const (
 	HomeHallModeInspirations = "inspirations"
 	HomeHallModeDiscover     = "discover"
 	HomeHallModeBoth         = "both"
+	HomeHallModeNone         = "none"
 )
 
 func IsValidHomeHallMode(mode string) bool {
 	switch strings.TrimSpace(mode) {
-	case HomeHallModeInspirations, HomeHallModeDiscover, HomeHallModeBoth:
+	case HomeHallModeInspirations, HomeHallModeDiscover, HomeHallModeBoth, HomeHallModeNone:
 		return true
 	default:
 		return false

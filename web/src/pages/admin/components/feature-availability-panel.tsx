@@ -7,7 +7,7 @@ import { Link } from "react-router";
 
 import { cn } from "@/lib/utils";
 import { getAdminFeatureAvailability, updateAdminFeatureAvailability } from "@/services/api/admin-settings";
-import { useUserStore, type FeatureAvailability, type HomeHallMode } from "@/stores/use-user-store";
+import { defaultFeatureAvailability, homeHallModes, useUserStore, type FeatureAvailability, type HomeHallMode } from "@/stores/use-user-store";
 import { AdminStatusBadge } from "./admin-ui";
 import { InspirationFeedRow } from "./inspiration-feed-row";
 import "./feature-availability-panel.css";
@@ -354,8 +354,7 @@ export default function FeatureAvailabilityPanel() {
             setSavedFeatures(value);
             setDraftFeatures(value);
             setGlobalFeatures(value);
-            const label = mode === "discover" ? "发现广场" : mode === "both" ? "双 Tab 并存" : "灵感大厅";
-            message.success(`首页模式已切换为「${label}」，前台立即生效`);
+            message.success(`首页模式已切换为「${homeHallOptions[mode].label}」，前台立即生效`);
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : "保存首页发现模式失败";
             setDraftFeatures(previous);
@@ -571,19 +570,14 @@ function ModelSourceRow({ draft, saving, onChange }: { draft: FeatureAvailabilit
     );
 }
 
-function HomeHallModeRow({ draft, saving, onChange }: { draft: FeatureAvailability; saving: boolean; onChange: (mode: HomeHallMode) => void }) {
-    const options: Array<{ value: HomeHallMode; label: string }> = [
-        { value: "inspirations", label: "灵感大厅" },
-        { value: "discover", label: "发现广场" },
-        { value: "both", label: "双 Tab 并存" },
-    ];
-    const modeHint =
-        draft.homeHallMode === "discover"
-            ? "首页下半区展示「发现广场」，支持只读预览画布节点与一键同款深拷贝。"
-            : draft.homeHallMode === "both"
-              ? "首页同时提供「发现广场」与「灵感大厅」两个 Tab，供用户自由切换。"
-              : "首页下半区展示老版「灵感大厅」（内置目录 + GitHub 同步提示词）。";
+const homeHallOptions: Record<HomeHallMode, { label: string; hint: string }> = {
+    inspirations: { label: "灵感大厅", hint: "首页下半区展示「灵感大厅」，提供内置和同步的提示词。" },
+    discover: { label: "发现广场", hint: "首页下半区展示「发现广场」，支持只读预览画布节点与一键同款深拷贝。" },
+    both: { label: "双 Tab 并存", hint: "首页同时提供「发现广场」与「灵感大厅」两个 Tab，供用户自由切换。" },
+    none: { label: "全部关闭", hint: "首页不显示灵感大厅、发现广场和灵感来源说明。已上架的画布仍然公开，灵感上新设置不变。" },
+};
 
+function HomeHallModeRow({ draft, saving, onChange }: { draft: FeatureAvailability; saving: boolean; onChange: (mode: HomeHallMode) => void }) {
     return (
         <article id="admin-feature-homeHallMode" className="afp-row">
             <div className="afp-row-main">
@@ -596,7 +590,7 @@ function HomeHallModeRow({ draft, saving, onChange }: { draft: FeatureAvailabili
                         <span className="afp-location">创作首页 · 下半区</span>
                     </div>
                     <p>
-                        {modeHint}
+                        {homeHallOptions[draft.homeHallMode].hint}
                         <Link to="/admin/discover-canvases" className="afp-link">
                             管理发现画布
                             <ArrowUpRight className="size-3" aria-hidden="true" />
@@ -605,10 +599,10 @@ function HomeHallModeRow({ draft, saving, onChange }: { draft: FeatureAvailabili
                 </div>
             </div>
             <div className="afp-row-control">
-                <div className="afp-source" role="radiogroup" aria-label="选择首页灵感与发现板块模式">
-                    {options.map((option) => (
-                        <button key={option.value} type="button" role="radio" aria-checked={draft.homeHallMode === option.value} disabled={saving} className={cn(draft.homeHallMode === option.value && "is-selected")} onClick={() => onChange(option.value)}>
-                            {option.label}
+                <div className="afp-source afp-hall-modes" role="radiogroup" aria-label="选择首页灵感与发现板块模式">
+                    {homeHallModes.map((mode) => (
+                        <button key={mode} type="button" role="radio" aria-checked={draft.homeHallMode === mode} disabled={saving} className={cn(draft.homeHallMode === mode && "is-selected")} onClick={() => onChange(mode)}>
+                            {homeHallOptions[mode].label}
                         </button>
                     ))}
                 </div>
@@ -642,7 +636,7 @@ function sameEditableFeatures(left: FeatureAvailability, right: FeatureAvailabil
 }
 
 function normalizeHomeHallMode(value: unknown): HomeHallMode {
-    return value === "discover" || value === "both" ? value : "inspirations";
+    return homeHallModes.find((mode) => mode === value) ?? defaultFeatureAvailability.homeHallMode;
 }
 
 function parseFeatureAvailability(value: unknown): FeatureAvailability {

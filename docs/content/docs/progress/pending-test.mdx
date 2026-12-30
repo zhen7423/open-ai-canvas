@@ -5,6 +5,12 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## 创作首页「全部关闭」
+
+- [ ] 在「功能开放 → 页面辅助 → 首页灵感 / 发现模式」选择「全部关闭」，刷新后仍选中；窄屏下四个选项均可见、可操作。
+- [ ] 分别以访客和登录用户打开 `/`、`/create`，确认慢速加载时也不闪现灵感大厅、发现广场、切换标签或来源说明，创作输入区和画布入口可用。
+- [ ] 切回灵感大厅、发现广场和双 Tab 模式，确认内容按所选模式恢复，素材来源署名与灵感上新开关保持原值。
+
 ## Midjourney 专属生图参数（ZFZONE / AnyModelX）
 
 在图片模型「能力与参数」中开启「Midjourney 专属面板」（`capabilityConfig.image.midjourneyEnabled`，默认关闭）。已有中转请更新并选用 `zfzone-midjourney` 1.1.0；直连 [AnyModelX](https://anymodelx.com/docs/midjourney) 使用 `anymodelx-midjourney` 1.0.0。两者分别按 `mj-fast`、`mj-relax` 配置模型，按组计价，分辨率档为 `1k` 和 `2k`。不要把直连的 `model: midjourney` 和 `base64Array` 直接套到中转。升级后需确认模型实际绑定新协议版本并保存。
