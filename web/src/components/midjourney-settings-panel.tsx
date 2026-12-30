@@ -1,12 +1,14 @@
 import { Input, InputNumber } from "antd";
 import copy from "copy-to-clipboard";
 import { Check, Copy, Dices, RotateCcw, Shuffle } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Switch } from "@/components/ui/base/switch";
 import { imageParameterAccepts, imageParameterRequest, parseImageParameters, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
 import { midjourneyPlan, midjourneyRatios, mjCapabilities, mjQualities, mjVersionLabel, mjVersions, safeStyleReference } from "@/lib/midjourney";
 import type { ImageSettings } from "@/lib/media-settings";
 import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
+import type { CanvasTheme } from "@/lib/canvas-theme";
+import "./midjourney-settings-panel.css";
 
 interface Props {
     profile: ImageCapabilityConfig;
@@ -17,66 +19,66 @@ interface Props {
     showSize: boolean;
     showQuality: boolean;
     countLimit?: number;
+    theme?: CanvasTheme;
     onChange: (key: keyof ImageSettings, value: string) => void;
 }
 
-const action = "inline-flex shrink-0 items-center justify-center gap-1 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 disabled:opacity-50";
-const columns = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-x-5 gap-y-3";
-const option =
-    "inline-flex min-h-7 items-center justify-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs tabular-nums hover:bg-muted aria-pressed:border-[var(--control-selected-fg)] aria-pressed:bg-[var(--control-selected-bg)] aria-pressed:text-[var(--control-selected-fg)] focus-visible:ring-2";
+function panelThemeStyle(theme: CanvasTheme): CSSProperties {
+    return {
+        "--mj-surface": theme.canvas.background,
+        "--mj-surface-subtle": theme.node.fill,
+        "--mj-control-bg": theme.toolbar.itemHover,
+        "--mj-control-hover": theme.toolbar.activeBg,
+        "--mj-selected-bg": theme.toolbar.activeBg,
+        "--mj-ink": theme.node.text,
+        "--mj-ink-muted": theme.node.muted,
+        "--mj-ink-soft": theme.node.faint,
+        "--mj-border": theme.node.stroke,
+        "--mj-border-strong": theme.node.edge,
+        "--mj-accent": theme.accent.primary,
+        "--mj-danger": theme.accent.danger,
+    } as CSSProperties;
+}
 
-function Choices({ label, values, selected, onSelect, format = String, ratio = false }: { label: string; values: string[]; selected?: string; onSelect: (value: string) => void; format?: (value: string) => string; ratio?: boolean }) {
+function ratioIcon(value: string) {
+    const [w, h] = value.split(":").map(Number);
+    if (!(w > 0 && h > 0)) return null;
+    const long = 11;
+    const width = Math.max(4, long * Math.min(1, w / h));
+    const height = Math.max(4, long * Math.min(1, h / w));
     return (
-        <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-            {values.map((value) => {
-                const [w, h] = value.split(":").map(Number);
-                return (
-                    <button key={value} type="button" className={option} aria-pressed={selected === value} onClick={() => onSelect(value)}>
-                        {ratio && w > 0 && h > 0 && <span aria-hidden="true" className="inline-block rounded-sm border border-current" style={{ width: 14 * Math.min(1, w / h), height: 14 * Math.min(1, h / w) }} />}
-                        {format(value)}
-                    </button>
-                );
-            })}
-        </div>
+        <span className="mj-ratio-box" aria-hidden="true">
+            <span className="mj-ratio-rect" style={{ width, height }} />
+        </span>
     );
 }
 
-function NumericControl({ field, value, change, reset }: { field: ImageParameter; value?: ImageParameterValue; change: (v: number | undefined) => void; reset: () => void }) {
-    const min = field.min ?? 0,
-        max = field.max ?? 100;
-    const current = typeof value === "number" ? value : undefined;
+function Choices({
+    label,
+    values,
+    selected,
+    onSelect,
+    format = String,
+    ratio = false,
+    layout = "wrap",
+}: {
+    label: string;
+    values: string[];
+    selected?: string;
+    onSelect: (value: string) => void;
+    format?: (value: string) => string;
+    ratio?: boolean;
+    layout?: "wrap" | "ratio-grid" | "equal";
+}) {
+    const className = layout === "wrap" ? "mj-choices" : layout === "ratio-grid" ? "mj-choices is-ratio-grid" : "mj-choices is-equal";
     return (
-        <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-1">
-                <span className="mr-auto text-xs font-medium">{field.label}</span>
-                {current !== undefined && (
-                    <button type="button" className={action} aria-label={`重置${field.label}`} onClick={reset}>
-                        <RotateCcw size={12} />
-                    </button>
-                )}
-                <InputNumber
-                    aria-label={field.label}
-                    style={{ width: "5rem" }}
-                    size="small"
-                    placeholder="默认"
-                    value={current ?? null}
-                    min={min}
-                    max={max}
-                    step={field.step ?? 1}
-                    precision={field.type === "integer" ? 0 : undefined}
-                    onChange={(v) => change(v ?? undefined)}
-                />
-            </div>
-            <input
-                aria-label={`${field.label}滑块`}
-                className="block h-4 w-full cursor-pointer accent-[var(--control-selected-fg)] focus-visible:ring-2"
-                type="range"
-                min={min}
-                max={max}
-                step={field.step ?? 1}
-                value={current ?? min}
-                onChange={(event) => change(event.currentTarget.valueAsNumber)}
-            />
+        <div role="group" aria-label={label} className={className}>
+            {values.map((value) => (
+                <button key={value} type="button" className="mj-chip" aria-pressed={selected === value} onClick={() => onSelect(value)}>
+                    {ratio && ratioIcon(value)}
+                    <span>{format(value)}</span>
+                </button>
+            ))}
         </div>
     );
 }
@@ -86,15 +88,15 @@ function StyleReferenceInput({ field, value, change }: { field: ImageParameter; 
     const [draft, setDraft] = useState<string>();
     const invalid = draft !== undefined && !!draft.trim() && !safeStyleReference(draft);
     return (
-        <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
+        <div className="mj-field">
+            <div className="mj-input-row">
                 <Input
                     aria-label="风格参考"
                     allowClear
                     size="small"
                     maxLength={field.maxLength}
                     value={draft ?? value}
-                    placeholder="数字风格码或公开 HTTPS 图片直链，空格分隔"
+                    placeholder="数字风格码或公开 HTTPS 图片直链"
                     status={invalid ? "error" : undefined}
                     onChange={(event) => {
                         const next = event.target.value;
@@ -107,8 +109,8 @@ function StyleReferenceInput({ field, value, change }: { field: ImageParameter; 
                 />
                 <button
                     type="button"
+                    className="mj-ghost-btn"
                     aria-pressed={value === "random"}
-                    className={option}
                     onClick={() => {
                         setDraft(undefined);
                         change(value === "random" ? "" : "random");
@@ -119,7 +121,7 @@ function StyleReferenceInput({ field, value, change }: { field: ImageParameter; 
                 </button>
             </div>
             {invalid && (
-                <div role="alert" className="text-xs text-destructive">
+                <div role="alert" className="mj-error-text">
                     未应用此输入。请使用风格码或无查询参数、无授权信息的公开 HTTPS 直链。
                 </div>
             )}
@@ -127,7 +129,7 @@ function StyleReferenceInput({ field, value, change }: { field: ImageParameter; 
     );
 }
 
-export function MidjourneySettingsPanel({ profile, config, prompt, referenceCount, showCount, showSize, showQuality, countLimit, onChange }: Props) {
+export function MidjourneySettingsPanel({ profile, config, prompt, referenceCount, showCount, showSize, showQuality, countLimit, theme, onChange }: Props) {
     const [copied, setCopied] = useState("");
     const [copyFailed, setCopyFailed] = useState(false);
     const [resetKey, setResetKey] = useState(0);
@@ -165,33 +167,103 @@ export function MidjourneySettingsPanel({ profile, config, prompt, referenceCoun
     const versions = supports("version", mjVersions).filter((v) => !profile.resolution.supported || resolutions.includes("1k") || mjCapabilities(v).hd);
     const maxGroups = Math.min(15, countLimit ?? profile.maxOutputs);
     const groups = Math.max(1, Math.min(maxGroups, Number(config.count) || 1));
+
+    function manualPill(field: ImageParameter, hand: string) {
+        return (
+            <div className="mj-manual-pill" title={field.description}>
+                <span>提示词指定</span>
+                <span className="mj-manual-pill-val">{field.name === "version" ? mjVersionLabel(hand) : field.name === "styleReference" && !safeStyleReference(hand) ? "请检查链接" : hand}</span>
+            </div>
+        );
+    }
+
+    function fieldHead(field: ImageParameter, flag: string, right?: ReactNode) {
+        return (
+            <div className="mj-slider-head">
+                <span className="mj-field-label" title={field.description}>
+                    {field.label}
+                </span>
+                <code className="mj-flag">{flag}</code>
+                {right}
+            </div>
+        );
+    }
+
     function control(name: string, label: string, flag: string, render: (field: ImageParameter) => ReactNode) {
         const field = fields.get(name);
         if (!field) return null;
         const hand = manual.get(name);
         return (
-            <div key={name} className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-1.5 font-medium">
-                    {label}
-                    <code className="font-mono font-normal text-muted-foreground">{flag}</code>
+            <div key={name} className="mj-field">
+                <div className="mj-field-head">
+                    <span className="mj-field-label" title={field.description}>
+                        {label}
+                    </span>
+                    <code className="mj-flag">{flag}</code>
                 </div>
-                {hand !== undefined ? (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                        <span className="shrink-0">提示词指定</span>
-                        <span className="truncate font-mono text-foreground">{name === "version" ? mjVersionLabel(hand) : name === "styleReference" && !safeStyleReference(hand) ? "请检查链接" : hand}</span>
-                    </div>
-                ) : (
-                    render(field)
-                )}
+                {hand !== undefined ? manualPill(field, hand) : render(field)}
             </div>
         );
     }
+
     function numeric(name: string, flag: string) {
         const field = fields.get(name);
         if (!field) return null;
-        if (manual.has(name)) return control(name, field.label, flag, () => null);
-        return <NumericControl field={field} key={name} value={values[name]} reset={() => change(name)} change={(v) => change(name, v)} />;
+        const hand = manual.get(name);
+        if (hand !== undefined) {
+            return (
+                <div key={name} className="mj-slider-card">
+                    {fieldHead(field, flag)}
+                    {manualPill(field, hand)}
+                </div>
+            );
+        }
+        const min = field.min ?? 0;
+        const max = field.max ?? 100;
+        const current = typeof values[name] === "number" ? (values[name] as number) : undefined;
+        const pct = current === undefined ? 0 : Math.max(0, Math.min(100, ((current - min) / (max - min || 1)) * 100));
+        return (
+            <div key={name} className="mj-slider-card">
+                {fieldHead(
+                    field,
+                    flag,
+                    <div className="mj-slider-num">
+                        {current !== undefined && (
+                            <button type="button" className="mj-icon-btn is-ghost" aria-label={`重置${field.label}`} onClick={() => change(name)}>
+                                <RotateCcw size={11} />
+                            </button>
+                        )}
+                        <InputNumber
+                            aria-label={field.label}
+                            size="small"
+                            controls={false}
+                            placeholder="默认"
+                            value={current ?? null}
+                            min={min}
+                            max={max}
+                            step={field.step ?? 1}
+                            precision={field.type === "integer" ? 0 : undefined}
+                            onChange={(v) => change(name, typeof v === "number" ? v : undefined)}
+                        />
+                    </div>,
+                )}
+                <div className="mj-slider-wrap">
+                    <input
+                        aria-label={`${field.label}滑块`}
+                        className={`mj-slider${current === undefined ? " is-unset" : ""}`}
+                        type="range"
+                        min={min}
+                        max={max}
+                        step={field.step ?? 1}
+                        value={current ?? min}
+                        style={{ "--mj-slider-pct": `${pct}%` } as CSSProperties}
+                        onChange={(event) => change(name, event.currentTarget.valueAsNumber)}
+                    />
+                </div>
+            </div>
+        );
     }
+
     function text(name: string, label: string, flag: string, placeholder: string) {
         return control(name, label, flag, (field) =>
             field.values?.length ? (
@@ -201,99 +273,146 @@ export function MidjourneySettingsPanel({ profile, config, prompt, referenceCoun
             ),
         );
     }
+
+    function switchRow(name: string) {
+        const field = fields.get(name);
+        if (!field) return null;
+        const hand = manual.get(name);
+        if (hand !== undefined) {
+            return (
+                <div key={name} className="mj-field">
+                    <div className="mj-slider-head">
+                        <span className="mj-field-label">{field.label}</span>
+                        <code className="mj-flag">--{name}</code>
+                    </div>
+                    {manualPill(field, hand)}
+                </div>
+            );
+        }
+        return (
+            <div key={name} className="mj-switch-row" title={field.description}>
+                <span className="mj-field-label">{field.label}</span>
+                <code className="mj-flag">--{name}</code>
+                <span className="mj-switch-control">
+                    <Switch size="sm" aria-label={field.label} checked={values[name] === true} onChange={(checked) => change(name, checked)} />
+                </span>
+            </div>
+        );
+    }
+
     const reset = () => {
         setResetKey((k) => k + 1);
+        setCopied("");
+        setCopyFailed(false);
         if (showSize && fields.has("size")) onChange("size", profile.size.default);
         if (fields.has("imageResolution")) onChange("imageResolution", profile.resolution.default);
         onChange("imageParameters", "{}");
     };
+    const hasMeta = (showSize && fields.has("imageResolution") && (caps.hd || values.imageResolution === "2k")) || (showCount && maxGroups > 1 && fields.has("count")) || (showQuality && fields.has("mjQuality"));
+    const hasStyle = fields.has("styleReference") || fields.has("profile") || fields.has("imageWeight");
+
     return (
-        <section aria-label="Midjourney 生图参数" data-canvas-no-zoom data-canvas-wheel-scroll className="min-w-0 space-y-3 text-xs text-foreground" onPointerDown={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold">Midjourney</h3>
-                <span className="text-muted-foreground">{mjVersionLabel(caps.version)} · 每组 4 张</span>
-                <button type="button" className={`${action} ml-auto`} onClick={reset}>
-                    <RotateCcw size={13} />
+        <section aria-label="Midjourney 生图参数" data-canvas-no-zoom data-canvas-wheel-scroll className="mj-panel" style={theme ? panelThemeStyle(theme) : undefined} onPointerDown={(e) => e.stopPropagation()}>
+            <div className="mj-panel-header">
+                <h3 className="mj-panel-title">Midjourney</h3>
+                <span className="mj-panel-badge">{mjVersionLabel(caps.version)} · 每组 4 张</span>
+                <button type="button" className="mj-ghost-btn" style={{ marginLeft: "auto" }} onClick={reset}>
+                    <RotateCcw size={12} />
                     重置参数
                 </button>
             </div>
+
             {control("version", "版本", "--v / --niji", () => (
-                <Choices label="MJ 版本" values={versions} selected={String(values.version ?? "auto")} onSelect={(value) => change("version", value)} format={mjVersionLabel} />
+                <Choices layout="wrap" label="MJ 版本" values={versions} selected={String(values.version ?? "auto")} onSelect={(value) => change("version", value)} format={mjVersionLabel} />
             ))}
-            {showSize && control("size", "画幅", "--ar", () => <Choices label="画幅比例" ratio values={ratios} selected={String(values.size ?? "auto")} onSelect={(value) => onChange("size", value)} format={(v) => (v === "auto" ? "自动" : v)} />)}
-            <div className={columns}>
-                {showSize && fields.has("imageResolution") && (caps.hd || values.imageResolution === "2k") && (
-                    <div className="space-y-1.5">
-                        <div className="font-medium">输出分辨率</div>
-                        <Choices label="输出分辨率" values={resolutions} selected={String(values.imageResolution)} format={(v) => (v === "2k" ? "2K 高清" : "1K 标准")} onSelect={changeResolution} />
-                    </div>
-                )}
-                {showQuality && control("mjQuality", "渲染质量", "--q", () => <Choices label="渲染质量" values={supports("mjQuality", mjQualities)} selected={String(values.mjQuality ?? "1")} onSelect={(v) => change("mjQuality", v)} />)}
-                {showCount && maxGroups > 1 && fields.has("count") && (
-                    <div className="flex items-center justify-between gap-2">
-                        <span>生成组数 · 共 {groups * 4} 张</span>
-                        <InputNumber
-                            size="small"
-                            aria-label="生成组数"
-                            min={1}
-                            max={maxGroups}
-                            value={groups}
-                            precision={0}
-                            onChange={(n) => {
-                                if (n !== null) onChange("count", String(n));
-                            }}
-                        />
-                    </div>
-                )}
-            </div>
-            <div className={`${columns} border-t border-border pt-3`}>
-                {numeric("stylize", "--s")}
-                {numeric("chaos", "--c")}
-                {numeric("weird", "--w")}
-                {numeric("exp", "--exp")}
-                {["raw", "tile"].map((name) => {
-                    const field = fields.get(name);
-                    if (!field) return null;
-                    return (
-                        <div key={name} className="flex items-center gap-2">
-                            <span className="font-medium">{field.label}</span>
-                            <code className="mr-auto text-muted-foreground">--{name}</code>
-                            {manual.has(name) ? <span className="text-muted-foreground">提示词指定</span> : <Switch size="sm" aria-label={field.label} checked={values[name] === true} onChange={(checked) => change(name, checked)} />}
-                        </div>
-                    );
-                })}
-                {control("seed", "固定种子", "--seed", (field) => (
-                    <div className="flex items-center gap-1">
-                        <InputNumber
-                            size="small"
-                            style={{ width: "100%" }}
-                            aria-label="固定种子"
-                            placeholder="每次随机"
-                            controls={false}
-                            min={field.min}
-                            max={field.max}
-                            precision={0}
-                            value={typeof values.seed === "number" ? values.seed : null}
-                            onChange={(v) => change("seed", v ?? undefined)}
-                        />
-                        <button className={action} type="button" title="随机生成并固定种子" aria-label="随机生成并固定种子" onClick={() => change("seed", (field.min ?? 0) + Math.floor(Math.random() * ((field.max ?? 4294967295) - (field.min ?? 0) + 1)))}>
-                            <Dices size={16} />
-                        </button>
-                        {values.seed !== undefined && (
-                            <button className={action} type="button" aria-label="清空固定种子" onClick={() => change("seed")}>
-                                <RotateCcw size={13} />
-                            </button>
-                        )}
-                    </div>
+
+            {showSize &&
+                control("size", "画幅", "--ar", () => (
+                    <Choices layout="ratio-grid" label="画幅比例" ratio values={ratios} selected={String(values.size ?? "auto")} onSelect={(value) => onChange("size", value)} format={(v) => (v === "auto" ? "自动" : v)} />
                 ))}
-                {text("negativePrompt", "排除元素", "--no", "文字、水印、模糊")}
+
+            {hasMeta && (
+                <div className="mj-meta-row">
+                    {showSize &&
+                        control("imageResolution", "输出分辨率", "--hd", () => (
+                            <Choices layout="equal" label="输出分辨率" values={resolutions} selected={String(values.imageResolution)} format={(v) => (v === "2k" ? "2K 高清" : "1K 标准")} onSelect={changeResolution} />
+                        ))}
+                    {showCount && maxGroups > 1 && fields.has("count") && (
+                        <div className="mj-field">
+                            <div className="mj-field-head">
+                                <span className="mj-field-label">生成组数</span>
+                                <span className="mj-field-hint">共 {groups * 4} 张</span>
+                            </div>
+                            <InputNumber
+                                size="small"
+                                style={{ width: "100%" }}
+                                aria-label="生成组数"
+                                min={1}
+                                max={maxGroups}
+                                value={groups}
+                                precision={0}
+                                onChange={(n) => {
+                                    if (n !== null) onChange("count", String(n));
+                                }}
+                            />
+                        </div>
+                    )}
+                    {showQuality && control("mjQuality", "渲染质量", "--q", () => <Choices layout="equal" label="渲染质量" values={supports("mjQuality", mjQualities)} selected={String(values.mjQuality ?? "1")} onSelect={(v) => change("mjQuality", v)} />)}
+                </div>
+            )}
+
+            <div className="mj-section">
+                <div className="mj-grid-2">
+                    {numeric("stylize", "--s")}
+                    {numeric("chaos", "--c")}
+                    {numeric("weird", "--w")}
+                    {numeric("exp", "--exp")}
+                </div>
+                <div className="mj-grid-2">
+                    {switchRow("raw")}
+                    {switchRow("tile")}
+                </div>
+                <div className="mj-grid-2">
+                    {control("seed", "固定种子", "--seed", (field) => (
+                        <div className="mj-input-row">
+                            <InputNumber
+                                size="small"
+                                style={{ width: "100%" }}
+                                aria-label="固定种子"
+                                placeholder="每次随机"
+                                controls={false}
+                                min={field.min}
+                                max={field.max}
+                                precision={0}
+                                value={typeof values.seed === "number" ? values.seed : null}
+                                onChange={(v) => change("seed", v ?? undefined)}
+                            />
+                            <button
+                                className="mj-icon-btn"
+                                type="button"
+                                title="随机生成并固定种子"
+                                aria-label="随机生成并固定种子"
+                                onClick={() => change("seed", (field.min ?? 0) + Math.floor(Math.random() * ((field.max ?? 4294967295) - (field.min ?? 0) + 1)))}
+                            >
+                                <Dices size={14} />
+                            </button>
+                            {values.seed !== undefined && (
+                                <button className="mj-icon-btn" type="button" aria-label="清空固定种子" title="清空固定种子" onClick={() => change("seed")}>
+                                    <RotateCcw size={12} />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                    {text("negativePrompt", "排除元素", "--no", "文字、水印、模糊")}
+                </div>
             </div>
-            {(fields.has("styleReference") || fields.has("profile") || fields.has("imageWeight")) && (
-                <div className="space-y-3 border-t border-border pt-3">
+
+            {hasStyle && (
+                <div className="mj-section">
                     {control("styleReference", "风格参考", "--sref", (field) => (
                         <StyleReferenceInput key={resetKey} field={field} value={String(values.styleReference ?? "")} change={(v) => change("styleReference", v)} />
                     ))}
-                    <div className={columns}>
+                    <div className="mj-grid-2">
                         {numeric("styleWeight", "--sw")}
                         {text("styleVersion", "风格参考版本", "--sv", "使用模型默认算法")}
                         {numeric("imageWeight", "--iw")}
@@ -301,34 +420,37 @@ export function MidjourneySettingsPanel({ profile, config, prompt, referenceCoun
                     </div>
                 </div>
             )}
-            <div className="sticky bottom-0 space-y-1.5 rounded-lg border border-border bg-popover p-2.5 text-popover-foreground">
-                <div className="flex items-center gap-2">
-                    <span className="font-medium">面板追加参数</span>
-                    <span className="mr-auto font-mono text-muted-foreground tabular-nums">
-                        {length} / {caps.maxLength}
-                    </span>
-                    {suffix && !errors.length && (
-                        <button
-                            type="button"
-                            className={action}
-                            onClick={async () => {
-                                const success = await copy(suffix).catch(() => false);
-                                setCopied(success ? suffix : "");
-                                setCopyFailed(!success);
-                            }}
-                        >
-                            {copied === suffix ? <Check size={13} /> : <Copy size={13} />}
-                            {copied === suffix ? "已复制" : copyFailed ? "请手动复制" : "复制"}
-                        </button>
+
+            <div className="mj-preview-bar">
+                <div className="mj-preview-card">
+                    <div className="mj-preview-head">
+                        <span className="mj-preview-title">面板追加参数</span>
+                        <span className="mj-preview-count">
+                            {length} / {caps.maxLength}
+                        </span>
+                        {suffix && !errors.length && (
+                            <button
+                                type="button"
+                                className="mj-ghost-btn"
+                                onClick={async () => {
+                                    const success = await copy(suffix).catch(() => false);
+                                    setCopied(success ? suffix : "");
+                                    setCopyFailed(!success);
+                                }}
+                            >
+                                {copied === suffix ? <Check size={12} /> : <Copy size={12} />}
+                                {copied === suffix ? "已复制" : copyFailed ? "请手动复制" : "复制"}
+                            </button>
+                        )}
+                    </div>
+                    {errors.length ? (
+                        <div role="alert" className="mj-error-text">
+                            {errors[0]}
+                        </div>
+                    ) : (
+                        <code className={`mj-preview-code${suffix ? "" : " is-empty"}`}>{suffix || (manual.size ? "沿用提示词参数" : "使用渠道默认设置")}</code>
                     )}
                 </div>
-                {errors.length ? (
-                    <div role="alert" className="leading-relaxed text-destructive">
-                        {errors[0]}
-                    </div>
-                ) : (
-                    <code className="block max-h-20 overflow-y-auto font-mono leading-relaxed break-all select-text">{suffix || (manual.size ? "沿用提示词参数" : "使用渠道默认设置")}</code>
-                )}
             </div>
         </section>
     );

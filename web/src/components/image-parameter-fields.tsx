@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/base/select";
 import { commonImageParameter, conditionalMidjourneyField, imageHostControls, imageParameterAccepts, parseImageParameters, updateImageParameterSchema, updateImageParameterSize, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
 import { isMidjourneyPanel } from "@/lib/midjourney";
 import { MidjourneySettingsPanel } from "./midjourney-settings-panel";
+import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { cn } from "@/lib/utils";
 import { Check, ChevronDown, ChevronUp, Plus, Star } from "lucide-react";
@@ -143,6 +144,7 @@ export function ImageParameterFields({
     showQuality = true,
     showTransparent = true,
     countLimit,
+    theme,
 }: {
     profile: ImageCapabilityConfig;
     protocol?: string;
@@ -156,6 +158,7 @@ export function ImageParameterFields({
     showTransparent?: boolean;
     /** 画布与创作页的张数是拆单数，传值时按账号同时任务数取上限，不再受单模型 maxOutputs 限制。 */
     countLimit?: number;
+    theme?: CanvasTheme;
 }) {
     const preserved = preserveImageSettings(profile, config);
     if (isMidjourneyPanel(profile, protocol)) {
@@ -170,6 +173,7 @@ export function ImageParameterFields({
                 showCount={showCount}
                 showQuality={showQuality}
                 countLimit={countLimit}
+                theme={theme}
             />
         );
     }

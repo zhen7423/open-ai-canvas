@@ -114,6 +114,7 @@ export function ImageProfileControls({
                         showQuality={showQuality}
                         showTransparent={showTransparent}
                         countLimit={countLimit}
+                        theme={theme}
                     />
                 </div>
             </ImageSettingsTheme>
