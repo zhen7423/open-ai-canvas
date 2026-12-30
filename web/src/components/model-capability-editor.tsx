@@ -34,6 +34,7 @@ import {
     type VideoCapabilityConfig,
 } from "@/lib/model-capabilities";
 import type { ModelProtocol, ModelProtocolDefinition, ModelProtocolWorkflow } from "@/lib/model-protocols";
+import { supportsMidjourneyPanel } from "@/lib/midjourney";
 import { ImageParameterChoices, ImageParameterSchemaEditor, ImageParameterSizeEditor } from "@/components/image-parameter-fields";
 import { updateImageParameterSchema, resolveImageParameters, type ImageParameter } from "@/lib/image-parameters";
 import { cleanVideoScreenSpecValues, findProtocolWorkflow, resolveWorkflowVideoScreenSpec, updateWorkflowVideoScreenSpec } from "@/lib/video-screen-specs";
@@ -493,6 +494,15 @@ function ImageCapabilityEditor({
             onChange={(supported) => update({ interactions: { supported } })}
         />
     );
+    const midjourneyField = supportsMidjourneyPanel(profile, protocol) && (
+        <ParameterField
+            label="Midjourney 专属面板"
+            description="在生成时可视化调节 MJ 版本、风格和种子。可选参数以当前协议为准，不改变上游能力。"
+            supported={profile.midjourneyEnabled === true}
+            disabled={disabled}
+            onChange={(midjourneyEnabled) => update({ midjourneyEnabled })}
+        />
+    );
     const updateReferences = (patch: Partial<ImageCapabilityConfig["references"]>) => update({ references: { ...profile.references, ...patch } });
     const updateSize = (patch: Partial<ImageCapabilityConfig["size"]>) => update({ size: { ...profile.size, ...patch } });
     const updateQuality = (patch: Partial<ImageCapabilityConfig["quality"]>) => update({ quality: { ...profile.quality, ...patch } });
@@ -532,18 +542,19 @@ function ImageCapabilityEditor({
         };
         return withPreview(
             <div className="grid min-w-0 gap-4">
+                {midjourneyField}
                 {(specs.length > 0 || size) && (
                     <section aria-label="画面规格" className="min-w-0 space-y-3">
                         <h3 className="text-sm font-semibold">画面规格</h3>
                         <p className="text-xs text-muted-foreground">点选支持值，星标设为默认。</p>
-                        <ImageParameterSchemaEditor definitions={definitions} parameters={specs} disabled={disabled} onChange={changeParameters} />
+                        <ImageParameterSchemaEditor protocol={protocol} definitions={definitions} parameters={specs} disabled={disabled} onChange={changeParameters} />
                         {size && <ImageParameterSizeEditor profile={profile} protocol={protocol} definition={definitions.find((field) => field.name === "size") || size} disabled={disabled} onChange={(image) => onChange?.({ version: 1, image })} />}
                     </section>
                 )}
                 {outputs.length > 0 && (
                     <section aria-label="输出与扩展" className="space-y-3">
                         <h3 className="text-sm font-semibold">输出与扩展</h3>
-                        <ImageParameterSchemaEditor definitions={definitions} parameters={outputs} disabled={disabled} onChange={changeParameters} />
+                        <ImageParameterSchemaEditor protocol={protocol} definitions={definitions} parameters={outputs} disabled={disabled} onChange={changeParameters} />
                     </section>
                 )}
                 <ImageResponseFormatEditor value={profile.responseFormat} disabled={disabled} onChange={(responseFormat) => update({ responseFormat })} />

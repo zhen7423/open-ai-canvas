@@ -27,6 +27,7 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
+import { isMidjourneyModel } from "@/lib/midjourney";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { CanvasAudioSettingsPopover } from "./canvas-audio-settings-popover";
 import { buildAssetMentionReferences, canvasPromptAssetMentionIds, canvasReferenceDisplayName } from "@/lib/canvas/canvas-resource-references";
@@ -449,6 +450,7 @@ export function CanvasNodePromptPanel({
             const supportsLayering = Boolean(layeredGenerationCapability(config, model));
             onConfigChange(node.id, {
                 model,
+                ...(mode === "image" && (isMidjourneyModel(config, config.model) || isMidjourneyModel(config, model)) ? { imageParameters: "{}" } : {}),
                 ...(node.metadata?.layeredGeneration && !supportsLayering ? { layeredGeneration: undefined } : {}),
                 ...(node.metadata?.videoDraftStage ? { videoDraftStage: undefined, videoDraftSourceTaskId: undefined, videoDraftResolution: undefined, videoDraftError: undefined } : {}),
             });
@@ -816,6 +818,8 @@ export function CanvasNodePromptPanel({
                             ) : null}
                             <CanvasImageSettingsPopover
                                 config={config}
+                                prompt={prompt}
+                                referenceCount={inputSummary.imageCount}
                                 countLimit={batchLimit}
                                 autoAdjustOverflow={expanded}
                                 getPopupContainer={expanded ? expandedPromptPopupContainer : undefined}

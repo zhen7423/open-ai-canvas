@@ -17,6 +17,7 @@ import { creationMessageMayHaveExternalVideoResult } from "@/lib/creation-messag
 import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { isGenerationCostUncertainError } from "@/lib/canvas/canvas-generation-batch";
 import { imageParameterRequest } from "@/lib/image-parameters";
+import { isMidjourneyModel } from "@/lib/midjourney";
 import { creationResultAssetIds, creationResultStorageKeysForMessage } from "@/lib/canvas/canvas-asset-handoff";
 import { captureUserSession, getActiveUserScope, isUserSessionInvalidated } from "@/lib/user-scope";
 import { continueCreationConversationOnCanvas } from "@/services/creation-canvas-conversation";
@@ -432,6 +433,7 @@ export default function CreatePage() {
     useEffect(() => {
         if (!composerPreferencesHydrated || !composerPreferencesInitialized || mode !== "image") return;
         const saved = useCreationPreferencesStore.getState().preferences.image;
+        const resetExtensions = saved?.model !== selectedModel && (isMidjourneyModel(config, selectedModel) || (saved?.model && isMidjourneyModel(config, saved.model)));
         // 优先恢复用户上次选择；只有当前模型不支持该值时，normalizeImageValue 才回退到模型默认值。
         const normalized = normalizeImageValue(
             imageProfile,
@@ -439,7 +441,7 @@ export default function CreatePage() {
                 size: saved?.ratio || imageProfile.size.default,
                 quality: saved?.quality || imageProfile.quality.default,
                 imageResolution: saved?.imageResolution,
-                imageParameters: saved?.imageParameters,
+                imageParameters: resetExtensions ? undefined : saved?.imageParameters,
                 count: saved?.count || count,
             },
             resolveModelRequestConfig(config, selectedModel).interfaceType,

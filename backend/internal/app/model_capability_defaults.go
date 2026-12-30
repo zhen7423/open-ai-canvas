@@ -79,6 +79,15 @@ func DefaultImageCapabilityConfig(protocol string, modelName string) *ImageCapab
 		OutputFormat:          ParameterSupport{Supported: true},
 		MaxOutputs:            15,
 	}
+	if isMidjourneyImagine(protocol) {
+		return &ImageCapabilityConfig{
+			References: ImageReferenceConfig{PromptMaxChars: 10000, MaxImages: 4, MaxImageBytes: image.References.MaxImageBytes},
+			Size:       ImageSizeConfig{Parameter: "aspect_ratio", Values: []string{"auto", "1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "21:9", "9:21", "2:1", "1:2"}, Default: "auto"},
+			Resolution: ImageResolutionConfig{Supported: true, Values: []string{"1k", "2k"}, Default: "1k"},
+			Quality:    ImageQualityConfig{Values: []string{}, Default: "auto"},
+			MaxOutputs: 1,
+		}
+	}
 	switch model.ChannelInterfaceType(protocol) {
 	case model.ChannelInterfaceOpenAIImage:
 		// OpenAI Images 只收 WIDTHxHEIGHT：默认配置声明了 1K/2K/4K，就必须自带档位换算表，

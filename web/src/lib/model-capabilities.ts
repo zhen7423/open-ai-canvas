@@ -82,6 +82,8 @@ export type ImageLayeringCapabilityConfig = {
 export const DEFAULT_VIDEO_PROMPT_MAX_CHARS = 8000;
 
 export type ImageCapabilityConfig = {
+    /** 仅控制当前渠道模型的参数面板，不改变上游协议。 */
+    midjourneyEnabled?: boolean;
     parameters?: import("./image-parameters").ImageParameter[];
     references: {
         promptMaxChars: number;
@@ -218,6 +220,7 @@ export function normalizeModelCapabilityConfig(config: ModelCapabilityConfig): M
         image: config.image
             ? {
                   ...config.image,
+                  midjourneyEnabled: config.image.midjourneyEnabled === true,
                   size: {
                       ...config.image.size,
                       values: normalizeCapabilityStrings(config.image.size.values),
@@ -343,6 +346,17 @@ export function defaultImageCapabilityConfig(protocol?: ModelProtocol, model = "
         image.transparentBackground = { supported: false, default: false };
         image.responseFormat = { supported: true };
         image.outputFormat = { supported: true };
+        image.maxOutputs = 1;
+        return image;
+    }
+    if (protocol === "zfzone-midjourney" || protocol === "anymodelx-midjourney") {
+        image.references = { ...image.references, promptMaxChars: 10000, maxImages: 4, maskSupported: false };
+        image.size = { parameter: "aspect_ratio", values: ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "4:5", "5:4", "16:9", "9:16", "21:9", "9:21", "2:1", "1:2"], default: "auto", allowCustom: false };
+        image.resolution = { supported: true, values: ["1k", "2k"], default: "1k" };
+        image.quality = { supported: false, values: [], default: "auto" };
+        image.transparentBackground = { supported: false, default: false };
+        image.responseFormat = { supported: false };
+        image.outputFormat = { supported: false };
         image.maxOutputs = 1;
         return image;
     }

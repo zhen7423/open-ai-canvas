@@ -53,7 +53,8 @@ import { mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model
 import { imageQualityLabel } from "@/lib/image-quality";
 import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { quoteModel, type LogicalModelQuote } from "@/services/api/logical-models";
-import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
+import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
+import { isMidjourneyPanel, midjourneySummary } from "@/lib/midjourney";
 import { useUserStore } from "@/stores/use-user-store";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import type { PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
@@ -349,7 +350,8 @@ export function CreationComposer(props: ComposerProps) {
         [props.attachments],
     );
     const visibleAttachments = useMemo(() => (referenceFilter === "all" ? props.attachments : props.attachments.filter((attachment) => creationAttachmentKind(attachment) === referenceFilter)), [props.attachments, referenceFilter]);
-    const imageSettingsSupported = props.imageProfile.size.parameter !== "none" || props.imageProfile.quality.supported || imageBatchLimit > 1;
+    const imageProtocol = props.mode === "image" ? resolveModelRequestConfig(props.config, props.model).interfaceType : undefined;
+    const imageSettingsSupported = props.imageProfile.size.parameter !== "none" || props.imageProfile.quality.supported || imageBatchLimit > 1 || isMidjourneyPanel(props.imageProfile, imageProtocol);
     const updateTrackScrollState = useCallback(() => {
         const track = attachmentTrackRef.current;
         if (!track) return;
@@ -673,7 +675,7 @@ export function CreationComposer(props: ComposerProps) {
                     {props.mode === "video" ? (
                         <VideoSettingsMenu profile={props.videoProfile} ratio={props.ratio} onRatioChange={props.setRatio} videoQuality={props.videoQuality} onVideoQualityChange={props.setVideoQuality} />
                     ) : props.mode === "image" && imageSettingsSupported ? (
-                        <GenerationSettingsMenu {...props} />
+                        <GenerationSettingsMenu {...props} protocol={imageProtocol} referenceCount={referenceCounts.image} />
                     ) : null}
                     {props.mode === "video" ? <VideoDurationMenu profile={props.videoProfile} seconds={props.seconds} onChange={props.setSeconds} /> : null}
                     {props.mode === "text" ? (
@@ -900,7 +902,7 @@ function ModePicker({ mode, onModeChange }: { mode: CreationMode; onModeChange: 
     return <CreationModeTabs mode={mode} onModeChange={onModeChange} />;
 }
 
-function GenerationSettingsMenu(props: ComposerProps) {
+function GenerationSettingsMenu(props: ComposerProps & { protocol?: string; referenceCount: number }) {
     const [open, setOpen] = useState(false);
     // 张数上限与发送时的实际单数保持一致。
     const imageBatchLimit = Math.min(15, useGenerationBatchLimit());
@@ -923,14 +925,19 @@ function GenerationSettingsMenu(props: ComposerProps) {
         ...(props.imageProfile.quality.supported ? [qualityLabel] : []),
         ...(imageBatchLimit > 1 ? [props.count] : []),
     ].join(" · ");
-    const summary = imageSummary;
+    const mj = isMidjourneyPanel(props.imageProfile, props.protocol);
+    const settings = { size: props.ratio, quality: props.quality, imageResolution: props.imageResolution, imageParameters: props.imageParameters, count: props.count, transparentBackground: props.config.transparentBackground };
+    const summary = mj ? midjourneySummary(props.imageProfile, settings, props.prompt) : imageSummary;
     const panel =
         props.mode === "image" && props.imageProfile.parameters ? (
-            <div className="creation-parameter-menu max-h-[65vh] overflow-y-auto">
+            <div className={mj ? "w-[min(480px,calc(100vw-48px))] max-h-[min(640px,70dvh)] overflow-y-auto overscroll-contain p-3" : "creation-parameter-menu max-h-[65vh] overflow-y-auto"}>
                 <ImageParameterFields
                     profile={props.imageProfile}
+                    protocol={props.protocol}
+                    prompt={props.prompt}
+                    referenceCount={props.referenceCount}
                     countLimit={imageBatchLimit}
-                    config={{ size: props.ratio, quality: props.quality, imageResolution: props.imageResolution, imageParameters: props.imageParameters, count: props.count, transparentBackground: props.config.transparentBackground }}
+                    config={settings}
                     onChange={(key, value) => {
                         const setters = {
                             size: props.setRatio,
